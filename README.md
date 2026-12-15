@@ -1,131 +1,112 @@
 # NexPilot
-### AI Software Engineering & DevOps Assistant
 
-**Plan better. Understand codebases. Ship safer.**
+A local engineering and DevOps assistant for public GitHub projects. Explore a particular commit, ask questions with source references, plan a change, and review the patch before it touches a checkout.
 
-NexPilot is an engineering copilot prototype designed to help developers turn software tasks into actionable plans and quickly assess the delivery foundations of public GitHub repositories. It combines structured API contracts, optional model-assisted planning, repository intelligence, a lightweight dashboard, and a CLI.
-
-> **Status:** early prototype. Planning and read-only repository checks are implemented in this branch. Autonomous code edits, shell execution, RAG, private repositories, and live deployment operations are not implemented.
-
-## What it does
-
-- **Engineering planner:** converts a task into a sequence of inspect, design, implement, test, and deliver steps, with risks and acceptance criteria.
-- **Optional LLM support:** uses an OpenRouter-compatible chat-completions API when configured; falls back to a deterministic plan when no key is available or the provider fails.
-- **Repository intelligence:** checks public GitHub metadata and repository-tree signals for documentation, tests, CI, dependency manifests, container configuration, and a security policy.
-- **Activity history:** stores recent planning and repository-inspection events locally.
-- **Web dashboard:** a responsive dark-mode command center for the main workflows.
-- **CLI:** create an engineering plan from your terminal.
-- **Safety-first defaults:** read-only GitHub access; no untrusted code execution; no automatic commits, pushes, or deployments.
-
-## Stack
-
-| Layer | Technology | Purpose |
-|---|---|---|
-| API | FastAPI | Typed endpoints and OpenAPI docs |
-| Validation | Pydantic v2 + Pydantic Settings | Request contracts and environment configuration |
-| External APIs | HTTPX + GitHub REST API | Bounded-timeout asynchronous HTTP calls |
-| Persistence | SQLAlchemy 2 + SQLite | Local activity history |
-| Optional model | OpenRouter-compatible API | Model-assisted planning with fallback |
-| CLI | Typer | Terminal workflow |
-| UI | HTML, CSS, vanilla JavaScript | Lightweight responsive dashboard |
-| Quality | Pytest + Ruff | Tests and linting |
-| Runtime | Uvicorn + Docker | Local API runtime and container path |
-
-## Architecture
-
-    Browser dashboard / CLI
-              |
-              v
-           FastAPI
-        /      |       \
-   Planner  GitHub     History
-      |      Inspector    |
-  Optional      |      SQLAlchemy
-  LLM API    GitHub API  SQLite
-      |
-  Deterministic fallback
-
-The model provider is optional. Repository inspection checks file paths and metadata only; it does not prove code quality, test success, dependency safety, or deployment health.
+![NexPilot overview with a source question, delivery checks and language breakdown](docs/overview.png)
 
 ## Quick start
 
-Requirements: Python 3.11 or newer.
+Use Python 3.11 or newer. From the checkout, create an environment and install the project.
 
-    git clone https://github.com/Xatreus/NexPilot.git
-    cd NexPilot
-    python -m venv .venv
+```sh
+python -m venv .venv
+```
 
-Windows PowerShell:
+Activate it with `.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS or Linux, then run
 
-    .venv\Scripts\Activate.ps1
+```sh
+python -m pip install -e ".[dev]"
+nexpilot serve
+```
 
-macOS/Linux:
+Open [the workspace](http://127.0.0.1:8000) or [the API docs](http://127.0.0.1:8000/docs). NexPilot opens its own source as a working example. No GitHub token, Docker daemon or model key is needed for the dashboard. A wheel installation includes the application and static files. An editable checkout also exposes the project docs, workflow and tests in the example.
 
-    source .venv/bin/activate
+## Try a complete review
 
-Install and run:
+1. Select **How does CI work?**. Expand the cited workflow excerpt and follow its path into the file viewer.
+2. Choose **Open repository** and supply a public URL such as `https://github.com/Xatreus/NexPilot`. The report maps the default branch at one commit. Its six delivery checks show file presence. Expand a row for paths, recommendations and configuration details.
+3. Open **CI runs** for recent Actions results and failed jobs. Choose **Plan a fix** on a failure, or enter a task in **Planner**. Include constraints, check off steps and download the plan as Markdown.
+4. In **File explorer**, filter paths and select an indexed file. Choose **Edit proposal**, edit the text and preview the diff. You can also request an exact replacement from a configured model.
+5. Download the **Review bundle** to a location outside your target checkout. From the root of a clean, trusted Git checkout matching the inspected revision, run
 
-    python -m pip install -r requirements.txt
-    uvicorn app.main:app --reload
+```sh
+nexpilot apply ../nexpilot.json
+```
 
-Open http://127.0.0.1:8000 for the dashboard and http://127.0.0.1:8000/docs for API docs.
+The CLI checks the tracked file, digest and diff. It displays the patch again and asks before creating a new `nexpilot/…` branch and changing that file. Inspect the uncommitted result with `git diff`. No commit, push or deployment happens automatically.
 
-## Optional model configuration
+## Terminal
 
-Copy .env.example to .env and add your provider key:
+```sh
+nexpilot inspect https://github.com/Xatreus/NexPilot
+nexpilot ask "Where is activity stored?"
+nexpilot ask "Which jobs run tests?" --repo https://github.com/Xatreus/NexPilot
+nexpilot plan "Add API rate limiting and cover the window reset" --context "Keep anonymous reads"
+nexpilot plan "Improve deployment checks" --repo https://github.com/Xatreus/NexPilot
+nexpilot history
+```
 
-    OPENROUTER_API_KEY=your_key_here
-    OPENROUTER_MODEL=your_supported_model_id
+Omit the URL from `inspect` or `ask` to use the installed example. Add `--no-index` to a GitHub inspection to skip file contents. An unscoped `plan` uses just the task and constraints. `python -m app.cli` supports the same commands.
 
-Without a key, the engineering planner still works using its deterministic fallback. Never commit .env or real credentials.
+## Optional model assistance
+
+Copy `.env.example` to `.env` in the directory where you run NexPilot. Keep credentials out of Git.
+
+| Setting | Behavior |
+| --- | --- |
+| `GITHUB_TOKEN` | Optional read-only GitHub access for rate limits. Private repositories are rejected. |
+| `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` | Configure a chat model that supports JSON responses. Select a model and check its price before use. |
+| `OPENROUTER_BASE_URL` | Defaults to the OpenRouter API. Use only a provider you trust. |
+| `DATABASE_URL` | Defaults to `sqlite:///./data/nexpilot.db`. Use an absolute URL for shared CLI and dashboard history across directories. |
+| `REQUEST_TIMEOUT_SECONDS` | Per-request timeout, default 12 seconds. |
+
+Restart after configuration. Enable the provider in **Settings**, pass `--model` to `ask` or `plan`, or send `use_model: true` in the API. Local mode extracts relevant declarations, commands and passages and uses task-specific plans. Model mode sends task text and selected excerpts to the provider. A model edit sends the selected file. Invalid answers and plans fall back to local results. Invalid edits stop with an error.
+
+## Isolated checks
+
+Build the check image once from the trusted NexPilot checkout. Docker must be running in Linux container mode.
+
+```sh
+docker build -f Dockerfile.checks -t nexpilot-checks:local .
+nexpilot check test
+nexpilot check lint
+```
+
+Each invocation asks for confirmation. The runner sends a bounded copy of eligible tracked working files to a disposable network-disabled container. It runs pytest or Ruff with NexPilot's installed dependencies. There are no host mounts. The CLI records an outcome and a short filtered output tail in Activity. Git-dependent tests are skipped inside this image. Run the complete suite on your development machine.
+
+The runner targets small Python projects. Untracked files, large files, binaries, some configuration and dependencies may be missing. Compare the result with your project's full CI before merging. Only run checks on code you trust.
+
+## Web container
+
+```sh
+docker build -t nexpilot:local .
+docker run --rm -p 127.0.0.1:8000:8000 -v nexpilot-data:/app/data nexpilot:local
+```
+
+The web image runs as an unprivileged user. It never needs a Docker socket. Use one process because the snapshot cache is in memory.
 
 ## API
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /api/v1/health | Service health |
-| POST | /api/v1/plans | Generate an engineering plan |
-| POST | /api/v1/repositories/inspect | Inspect a public GitHub repository |
-| GET | /api/v1/history?limit=10 | Read recent local activity |
+All paths below start with `/api/v1`. Use JSON for POST requests. Interactive schemas and examples are available at [Swagger UI](http://127.0.0.1:8000/docs).
 
-Example plan request:
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Version and configured integrations |
+| GET | `/repositories/example` | Open a local sample |
+| POST | `/repositories/inspect` | Inspect `repository_url`, optionally set `index` to false |
+| GET | `/repositories/{id}` | Reopen a snapshot |
+| GET | `/repositories/{id}/source?path=…` | Read one indexed file |
+| POST | `/ask` | Answer a `question` against a `snapshot_id` |
+| POST | `/plans` | Plan a `task` with optional `context` and either `snapshot_id` or `repository_url` |
+| POST | `/proposals` | Preview a `path` in a snapshot with edited `content` or a model `instruction` |
+| GET, DELETE | `/history` | List or clear the local activity log |
 
-    {
-      "task": "Add API key authentication and tests to my FastAPI service"
-    }
+## Development
 
-Example repository request:
+```sh
+python -m pytest -q
+python -m ruff check .
+python -m ruff format --check .
+```
 
-    {
-      "repository_url": "https://github.com/fastapi/fastapi"
-    }
-
-## CLI
-
-    python -m app.cli plan "Add caching to the API response layer"
-
-## Tests and lint
-
-    python -m pytest -q
-    ruff check .
-
-## Security boundaries
-
-- Only HTTPS repository URLs hosted on github.com are accepted by the inspector.
-- Repository code is not downloaded or executed.
-- Model-generated plans are advisory and validated against typed schemas.
-- Provider errors fall back to deterministic planning.
-- Do not expose the service publicly without authentication, rate limiting, and deployment hardening.
-- Never submit secrets or confidential source code.
-
-See SECURITY.md and ARCHITECTURE.md for details.
-
-## Roadmap
-
-1. Repository-aware summaries with bounded file retrieval and evidence paths.
-2. Evaluation fixtures for plan quality and repository findings.
-3. RAG over selected documentation with source citations and retrieval tests.
-4. Approved patch proposals and isolated test execution.
-5. Read-only CI failure summaries, then carefully permissioned DevOps integrations.
-
-NexPilot is a prototype and learning project. Each capability will be marked implemented only after code and tests exist.
+For operating limits, data handling and remaining gaps, see [Architecture](ARCHITECTURE.md), [Security](SECURITY.md) and [Roadmap](ROADMAP.md).

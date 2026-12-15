@@ -1,44 +1,100 @@
-"""Versioned HTTP API."""
+"""Versioned HTTP API. Proposals are data. Only the separate CLI can apply them."""
+
+from typing import Annotated
+
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy.exc import SQLAlchemyError
-from app.db import recent_inspections, record_inspection
-from app.models import EngineeringPlan, HealthResponse, InspectionRecord, PlanRequest, RepositoryInspectRequest, RepositoryReport
-from app.services import RepositoryInputError, create_plan, inspect_repository
+
+from app.agent import ask, source_for
+from app.changes import propose
+from app.config import get_settings
+from app.db import clear_history, recent_inspections, record_inspection
+from app.models import (
+    Answer,
+    AskRequest,
+    EditRequest,
+    EngineeringPlan,
+    HealthResponse,
+    InspectionRecord,
+    PlanRequest,
+    Proposal,
+    RepositoryInspectRequest,
+    RepositoryReport,
+    SnapshotId,
+)
+from app.repository import inspect_repository, local_snapshot, snapshot
+from app.services import create_plan
 
 router = APIRouter(prefix="/api/v1")
 
-@router.get("/health", response_model=HealthResponse, tags=["system"])
-def health() -> HealthResponse:
-    return HealthResponse()
 
-@router.post("/plans", response_model=EngineeringPlan, tags=["engineering"])
+def log(kind, subject):
+    try:
+        record_inspection(kind, subject)
+    except SQLAlchemyError:
+        pass
+
+
+@router.get("/health")
+def health() -> HealthResponse:
+    settings = get_settings()
+    return HealthResponse(
+        model_configured=bool(settings.openrouter_api_key),
+        github_configured=bool(settings.github_token),
+    )
+
+
+@router.post("/plans")
 async def plan_task(request: PlanRequest) -> EngineeringPlan:
     result = await create_plan(request)
-    try:
-        record_inspection("plan", request.task)
-    except SQLAlchemyError:
-        pass
+    log("plan", request.task)
     return result
 
-@router.post("/repositories/inspect", response_model=RepositoryReport, tags=["repository intelligence"])
+
+@router.post("/repositories/inspect")
 async def repository_inspection(request: RepositoryInspectRequest) -> RepositoryReport:
-    try:
-        report = await inspect_repository(str(request.repository_url))
-    except RepositoryInputError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail="GitHub inspection failed. Check availability and rate limits.") from exc
-    try:
-        record_inspection("repository", report.repository)
-    except SQLAlchemyError:
-        pass
+    report = await inspect_repository(str(request.repository_url), request.index)
+    log("repository", report.repository)
     return report
 
-@router.get("/history", response_model=list[InspectionRecord], tags=["system"])
-def inspection_history(limit: int = Query(default=10, ge=1, le=100)) -> list[InspectionRecord]:
+
+@router.get("/repositories/example")
+def example() -> RepositoryReport:
+    return local_snapshot().report
+
+
+@router.get("/repositories/{key}")
+def report(key: SnapshotId) -> RepositoryReport:
+    return snapshot(key).report
+
+
+@router.get("/repositories/{key}/source")
+def source(key: SnapshotId, path: str) -> dict[str, str]:
+    return {"content": source_for(key, path)}
+
+
+@router.post("/ask")
+async def question(request: AskRequest) -> Answer:
+    result = await ask(request)
+    log("question", request.question)
+    return result
+
+
+@router.post("/proposals")
+async def preview(request: EditRequest) -> Proposal:
+    result = await propose(request)
+    log("preview", result.repository + " / " + result.path)
+    return result
+
+
+@router.get("/history")
+def inspection_history(limit: Annotated[int, Query(ge=1, le=100)] = 10) -> list[InspectionRecord]:
     try:
         return recent_inspections(limit)
     except SQLAlchemyError as exc:
-        raise HTTPException(status_code=503, detail="Inspection history is temporarily unavailable.") from exc
+        raise HTTPException(503, "History is temporarily unavailable.") from exc
+
+
+@router.delete("/history", status_code=204)
+def forget():
+    clear_history()

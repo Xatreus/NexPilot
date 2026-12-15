@@ -1,40 +1,31 @@
-# NexPilot Architecture
+# NexPilot architecture
 
-## Product definition
-NexPilot is an AI software engineering and DevOps assistant. It helps developers turn engineering goals into reviewable plans and assess delivery fundamentals in public GitHub repositories. This first vertical slice is read-only and usable without a paid model API.
+The dashboard and Typer CLI share Python services. FastAPI exposes read-only repository operations, model requests, proposal previews and a local activity log. The browser never receives provider keys. Only the separate terminal commands can modify a checkout or invoke Docker.
 
-## Implemented vertical slice
-```text
-Browser dashboard / CLI -> FastAPI
-  -> Engineering planner -> Optional OpenRouter-compatible model / deterministic fallback
-  -> GitHub inspector -> GitHub REST API (public metadata + file tree)
-  -> Activity history -> SQLAlchemy -> SQLite by default
-```
+## Repository snapshots
 
-## Stack and purpose
-- **FastAPI + Pydantic v2:** typed HTTP contracts and OpenAPI documentation.
-- **Pydantic Settings:** environment-driven configuration.
-- **HTTPX:** asynchronous external API calls with timeouts.
-- **SQLAlchemy 2:** persistence boundary for activity history.
-- **OpenRouter-compatible API:** optional model-assisted planning with deterministic fallback.
-- **Typer:** CLI entry point sharing the planning service.
-- **HTML/CSS/JavaScript:** lightweight responsive dashboard without a frontend build system.
-- **Pytest + Ruff:** test and lint foundation.
-- **Uvicorn + Docker:** application runtime and container path.
+1. The inspector accepts public HTTPS GitHub repository roots. It requests metadata, checks visibility and resolves the default branch to a commit. Redirects are disabled.
+2. The recursive tree supplies at most 25,000 regular file paths within a 12 MB response cap. The file explorer shows up to 80 paths per category. Missing checks become unknown when a tree is truncated.
+3. The selection algorithm reserves a slot per category, then prioritizes READMEs, runbooks, workflows, manifests and application entry points. At most 18 eligible GitHub files of up to 48 KiB each are fetched at the resolved SHA, with four downloads in flight. The inspector has a 35-second total deadline.
+4. A separate branch query retrieves up to eight Actions runs, including job and step information for up to two failures. Branch activity can advance after the inspected commit. Run links and commit IDs identify each observation.
+5. The process keeps up to 12 snapshots. A snapshot becomes inaccessible after 30 minutes or eviction. Restarting the server clears the cache. Expired entries can remain in memory until lookup, eviction or shutdown. The local example comes from fixed paths in this distribution and uses a content fingerprint.
 
-## Safety boundaries
-- Repository inspection accepts HTTPS github.com URLs and reads public metadata and tree paths.
-- Repository code is not downloaded or executed.
-- Model output is validated against typed schemas; provider failures fall back to deterministic planning.
-- Planning and inspection do not mutate repositories, run shell commands, or deploy infrastructure.
-- Do not expose the service publicly without authentication, rate limiting, and deployment hardening.
+## Answers and plans
 
-## Current limitations
-The inspector checks file presence, not code quality, vulnerabilities, test results, or deployment health. Activity storage is local. Private repositories, autonomous patching, sandboxed execution, RAG, CI provider integration, and infrastructure operations are not implemented.
+The local engine recognizes declarations such as API routes, workflow commands and Docker instructions. For other questions it searches overlapping 14-line passages with a stride of 10 lines. Ranking combines word rarity, engineering synonyms, path terms and declaration matches. Citations contain an excerpt, line range and a commit link when available.
 
-## Next steps
-1. Bounded source-file retrieval with evidence references.
-2. Evaluation fixtures for plans and repository findings.
-3. RAG over selected documentation with citations and retrieval tests.
-4. Approved patch proposals and isolated test execution.
-5. Read-only CI failure summaries before permissioned DevOps actions.
+The optional provider receives bounded evidence with numbered source IDs. NexPilot validates returned IDs, maps them to the original excerpts and falls back when a response is invalid. A valid citation cannot prove the model's interpretation. Local planning selects task-specific engineering decisions and verification steps, then incorporates paths, user constraints and CI failures. A model plan must contain implementation and test steps.
+
+## Changes and checks
+
+The editor supplies the proposed file or requests one unique exact replacement. Python generates a unified diff and a review bundle containing the original digest. The CLI recomputes the diff from the checked-out file and asks for approval. The file is replaced on a fresh branch. The user owns subsequent staging and publication.
+
+The check runner accepts only test and lint. It packages eligible tracked text in a tar stream, capped at 500 files and approximately 8 MB. A non-root Docker process runs with a read-only root, temporary workspaces, no network or host mounts, dropped capabilities, one CPU, 512 MiB memory, a 64-process limit and a 65-second timeout. Check output is limited to 32 KiB. Activity records the exit code and up to 400 trailing characters.
+
+## Persistence and recovery
+
+SQLAlchemy stores event type, subject and time in the existing inspections table. The browser retains the current repository and most recent checklist in session storage. It does not persist file bodies in that checklist. The CLI uses the same database when launched with the same database URL.
+
+### Incident recovery
+
+If GitHub rejects requests, check the URL and rate limit. Retry with an optional read-only token or switch to the local example. For expired snapshots, download any pending edits before reloading. If the provider fails, disable model mode and inspect the cited excerpts. If a check fails, compare the included files and dependencies with the full CI environment. An approved edit remains uncommitted so you can review the diff and preserve any work before switching branches.

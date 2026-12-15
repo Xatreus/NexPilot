@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 236" fill="none">
+ <defs>
+  <radialGradient id="ambient"><stop stop-color="#8051ff" stop-opacity=".48"/><stop offset="1" stop-color="#5127d3" stop-opacity="0"/></radialGradient>
+  <linearGradient id="face" x2=".9" y2=".75"><stop stop-color="#633ad3"/><stop offset=".5" stop-color="#8460ff"/><stop offset="1" stop-color="#382184"/></linearGradient>
+  <linearGradient id="edge"><stop stop-color="#b297ff"/><stop offset=".05" stop-color="#7f53ff"/><stop offset=".49" stop-color="#b798ff"/><stop offset=".51" stop-color="#7046fb"/><stop offset=".94" stop-color="#3917b9"/><stop offset="1" stop-color="#946bff"/></linearGradient>
+  <pattern id="grid" width="68" height="34" patternUnits="userSpaceOnUse">
+    <path stroke="#ac8fff" opacity=".21" stroke-width=".65" d="M0 0 68 34M68 0 0 34"/>
+    <circle cx="34" cy="17" r="1" fill="#c8b3ff" opacity=".4"/>
+  </pattern>
+  <pattern id="micro" width="16" height="8" patternUnits="userSpaceOnUse"><path d="M0 0 16 8M16 0 0 8" stroke="#f0eaff" stroke-width=".45" opacity=".26"/></pattern>
+  <filter id="glow" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="5"/></filter>
+  <path id="plate" d="M-92 -5 -10 -46Q0 -51 10 -46L92 -5Q102 0 92 5L10 46Q0 51 -10 46L-92 5Q-102 0 -92 -5Z"/>
+  <g id="layer">
+    <use href="#plate" fill="#8460ff" filter="url(#glow)" transform="translate(0 10)"/>
+    <path d="M-97 0V10Q-97 13 -92 16L-10 57Q0 62 10 57L92 16Q97 13 97 10V0" fill="url(#edge)" stroke="#cabbff" stroke-width=".7"/>
+    <use href="#plate" fill="url(#face)" stroke="#eadfff" stroke-width="1.5"/>
+    <use href="#plate" fill="url(#micro)"/>
+    <path d="m18 45 14-7m3-1 3-1.5" stroke="#c4ffff" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g id="node"><circle r="7" fill="#895eff" filter="url(#glow)"/><circle r="3.4" fill="#865aff" stroke="#cfbfff"/><circle r="1.4" fill="white"/></g>
+ </defs>
+ <ellipse cx="323" cy="123" rx="270" ry="184" fill="url(#ambient)"/>
+ <path fill="url(#grid)" d="M0 0H540V236H0Z"/>
+ <g stroke="#987aff" stroke-width="1" opacity=".7">
+  <path d="m314 136-150-75h-60L-10 4m325 137-156 78H70l-80 40m325-118 89 44h68l84 42M315 141 513 42h38"/>
+  <path d="m315 152-116-58h-65L-14 168m328-27 126-63V57l119-60M315 141l160-80h34l39-20M315 141 125 236"/>
+  <path d="m315 142 136 68 57 1 49 24M315 141 174 70V38L87-6m228 147-77 39h-67l-76 38M315 141l102-51h32l107 54"/>
+ </g>
+ <g stroke="#cebfff" stroke-dasharray="2 5" opacity=".6">
+  <path d="M218 70v90m194-90v90M315 28v-35m0 144v98M191 134V69m250 73V31"/>
+ </g>
+ <use href="#node" x="164" y="61"/><use href="#node" x="171" y="180"/>
+ <use href="#node" x="440" y="57"/><use href="#node" x="472" y="185"/>
+ <use href="#node" x="509" y="61"/><use href="#node" x="134" y="94"/>
+ <g transform="translate(315 75)">
+  <use href="#plate" transform="translate(0 96) scale(1.23)" stroke="#a68aff" opacity=".55" stroke-dasharray="4 4"/>
+  <use href="#layer" transform="translate(0 74)" opacity=".72"/>
+  <use href="#layer" transform="translate(0 37)" opacity=".88"/>
+  <use href="#layer"/>
+  <use href="#plate" fill="none" stroke="#c4abff" transform="scale(.88)" opacity=".8"/>
+  <g transform="matrix(1 .5 -1 .5 0 0)" stroke="#fff" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+   <path d="M-13-10-23 0-13 10M13-10 23 0 13 10M4-16-4 16"/>
+  </g>
+ </g>
+</svg>
