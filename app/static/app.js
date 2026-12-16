@@ -181,7 +181,7 @@ async function settings(selected = "", message = "") {
     <div class="row"><h3>${icon("spark")} AI mode</h3>
       <label class="switcher"><input type="checkbox" id="ai-mode" aria-label="Use AI mode" ${state.useModel?"checked":""}><span></span></label>
     </div>
-    <p>AI tasks send your prompt, project paths, CI failure details and selected files to your provider.</p>
+    <p>AI tasks send your prompt, project paths, CI failure details and selected files to your provider. Ask Nex sends typed questions and help topics only.</p>
     <form id="provider-settings" autocomplete="off">
       <label>Provider<select name="provider" id="provider">${items.map(p=>
         `<option value="${esc(p.id)}" ${p.id===current.id?"selected":""}>${esc(p.name)}${p.id===state.provider?" · Active":p.source!=="none"?" · Saved":""}</option>`

@@ -22,7 +22,7 @@ const presets = {
 };
 const repositoryName = r => r.url ? r.repository.split("/").pop() : r.repository;
 const promptPage = () => `<div class="launch">
-  <div class="launch-art" aria-hidden="true"><img src="/static/mark.svg" alt=""></div>
+  ${$("#nex-art").innerHTML}
   <h1>What should we <em>ship?</em></h1>
   <p>${state.repo?"Describe a change or choose a task for your project.":"Connect a project and give your engineering agent a task."}</p>
   <form id="task-run" class="taskbox">
@@ -332,7 +332,7 @@ async function writeToFolder(j) {
 }
 
 function emptyProject(page) {
-  return `<section class="needs-project"><div class="launch-art"><img src="/static/mark.svg" alt=""></div>
+  return `<section class="needs-project">${$("#nex-art").innerHTML}
     <h1>Connect a project</h1><p>Choose a GitHub repository or a folder to use ${esc(labels[page])}.</p>
     ${btn("connect","Connect project","plus","primary")}</section>`;
 }

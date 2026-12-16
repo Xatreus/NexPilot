@@ -1,0 +1,107 @@
+"""Product help is available before setup and has no project or task access."""
+
+import asyncio
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import guide
+from app.config import get_settings
+from app.guide import GUIDE, GuideQuestion, Selection
+from app.main import create_app
+
+
+@pytest.mark.parametrize(
+    ("question", "topic"),
+    [
+        ("What can you do?", "capabilities"),
+        ("How do I connect a project?", "project"),
+        ("Can you fix failing CI?", "ci_failures"),
+        ("Where do I paste my API key?", "ai"),
+        ("Do you work with private GitHub repositories?", "private"),
+        ("Can I generate CI without an API key?", "local"),
+        ("Can you set up GitHub Actions?", "ci"),
+        ("Can you open a PR?", "pull_requests"),
+        ("Do you deploy directly to production?", "deployment"),
+        ("Please refactor this function", "coding"),
+        ("Can you add regression tests?", "tests"),
+        ("How do I containerize my code?", "containers"),
+        ("Where can I see previous tasks?", "tasks"),
+        ("Which languages do you support?", "languages"),
+        ("Unrelated request", "other"),
+    ],
+)
+def test_local_guidance(question, topic, monkeypatch):
+    model = AsyncMock()
+    monkeypatch.setattr(guide, "complete", model)
+    reply = asyncio.run(guide.guide(GuideQuestion(question=question)))
+    assert reply.answer == GUIDE[topic].answer
+    assert reply.destination == GUIDE[topic].destination
+    model.assert_not_called()
+
+
+def test_optional_ai_selects_only_known_help_and_has_no_repository_context(monkeypatch):
+    model = AsyncMock(
+        side_effect=[
+            Selection(topics=["containers"]),
+            Selection(topics=["publish"]),
+            None,
+        ]
+    )
+    monkeypatch.setattr(guide, "complete", model)
+    with TestClient(create_app(get_settings())) as client:
+        question = {"question": "Can you package my app as an image?", "provider": "groq"}
+        endpoint = "/api/v1/guide"
+        result = client.post(endpoint, json=question).json()
+        assert result["answer"] == GUIDE["containers"].answer
+        _, args, _, selected = model.await_args.args
+        assert selected == "groq"
+        assert set(args) == {"question", "previous", "topics"}
+        assert (
+            client.post(endpoint, json={"question": "How?", "previous": "containers"}).json()[
+                "topic"
+            ]
+            == "containers"
+        )
+        for _ in range(2):
+            reply = client.post(endpoint, json=dict(question, question="Can you fix CI?")).json()
+            assert reply["destination"] == "runs"
+        assert client.get("/api/v1/jobs").json() == []
+        assert client.get("/api/v1/history").json() == []
+
+
+def test_guide_rejects_sensitive_text_and_unknown_fields(monkeypatch):
+    model = AsyncMock()
+    monkeypatch.setattr(guide, "complete", model)
+    with TestClient(create_app(get_settings())) as client:
+        endpoint = "/api/v1/guide"
+        for bad in [
+            {"question": " "},
+            {"question": "x" * 401},
+            {"question": "my api_key=" + "b" * 30},
+            {"question": "explain", "snapshot_id": "c" * 32},
+        ]:
+            result = client.post(endpoint, json=dict(bad, provider="groq"))
+            assert result.status_code == 422 and "b" * 30 not in result.text
+    model.assert_not_called()
+
+
+def test_guide_assets_and_navigation():
+    with TestClient(create_app(get_settings())) as client:
+        page = client.get("/").text
+        assert 'aria-controls="nex-chat"' in page and 'id="nex-launcher"' in page
+        assert 'id="nex-art"' in page
+        assert "/static/mark.svg#helmet" in page and "/static/mark.svg#expression" in page
+        for asset in ("nex.css", "nex.js"):
+            assert client.get("/static/" + asset).status_code == 200
+    assert {t.destination for t in GUIDE.values()} <= {
+        "connect",
+        "settings",
+        "ask",
+        "overview",
+        "activity",
+        "jobs",
+        "runs",
+        "plan",
+    }

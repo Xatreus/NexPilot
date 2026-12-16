@@ -21,6 +21,8 @@ nexpilot serve
 
 Open [the workspace](http://127.0.0.1:8000) or [the API docs](http://127.0.0.1:8000/docs).
 
+Click the robot or **Ask Nex** at the bottom right to explore the tools before you connect a project. Choose a suggested question or type your own. The guide links to relevant screens and cannot run tasks or modify files. It uses built-in help by default. With AI mode enabled, your provider can match typed questions to help topics. Only the question, previous topic identifier and help catalog go to the provider. The chat stays in this tab until you reload.
+
 ## Run a task
 
 1. Click **Connect project**. Enter `owner/repository` or a GitHub URL. For private code, connect your personal token in **Settings** first. To use a folder, select it and review the file list before upload.
@@ -116,6 +118,7 @@ All paths below start with `/api/v1`. Use JSON for POST requests. Interactive sc
 | POST | `/repositories/inspect` | Inspect `repository_url`, with optional `index` and `authenticated` |
 | GET | `/repositories/{id}` | Reopen a snapshot |
 | GET | `/repositories/{id}/source?path=…` | Read one indexed file |
+| POST | `/guide` | Ask a product question with optional `previous` topic and `provider` |
 | POST | `/ask` | Answer a `question` against a `snapshot_id` |
 | POST | `/plans` | Plan a `task` with optional `context` and either `snapshot_id` or `repository_url` |
 | POST | `/proposals` | Preview a `path` in a snapshot with edited `content` or a model `instruction` |

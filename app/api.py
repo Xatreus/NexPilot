@@ -9,6 +9,7 @@ from app.agent import ask, source_for
 from app.changes import propose
 from app.config import get_settings
 from app.db import clear_history, owner, recent_inspections, record_inspection
+from app.guide import GuideQuestion, GuideReply, guide
 from app.models import (
     Answer,
     AskRequest,
@@ -52,6 +53,11 @@ def health() -> HealthResponse:
         model_configured=any(item.source != "none" for item in provider_info()),
         github_configured=bool(settings.github_token and owner.get() == "local"),
     )
+
+
+@router.post("/guide")
+async def product_help(request: GuideQuestion) -> GuideReply:
+    return await guide(request)
 
 
 @router.post("/plans")

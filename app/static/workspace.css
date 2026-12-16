@@ -126,7 +126,7 @@ button:active {
   min-height: calc(100dvh - 62px);
   display: flex;
   justify-content: center;
-  padding: clamp(28px, 10vh, 130px) 32px 80px;
+  padding: clamp(20px, 7vh, 108px) 32px 100px;
   background: radial-gradient(ellipse 70% 60% at 50% 28%, #0f311f80, transparent 82%);
 }
 
@@ -144,27 +144,6 @@ button:active {
   width: min(100%, 806px);
   text-align: center;
   animation: enter .36s var(--curve)
-}
-
-.launch-art {
-  display: grid;
-  place-items: center;
-  height: 144px;
-  width: min(100%, 424px);
-  margin: 0 auto;
-  background: url(orbit.svg) no-repeat center / contain;
-}
-
-.launch-art img {
-  width: 79px;
-  filter: drop-shadow(0 0 22px #55ff9466);
-  animation: float 5s ease-in-out infinite;
-  transition: scale .48s var(--curve), rotate .48s var(--curve);
-}
-
-.launch-art:hover img {
-  scale: 1.15;
-  rotate: 9deg
 }
 
 .launch h1,
@@ -493,18 +472,6 @@ button:active {
   }
 }
 
-@keyframes float {
-
-  0%,
-  100% {
-    transform: translateY(3px) rotate(-2deg)
-  }
-
-  50% {
-    transform: translateY(-5px) rotate(2deg)
-  }
-}
-
 @media(max-width:1060px) {
   :root {
     --rail: 205px
@@ -537,14 +504,6 @@ button:active {
     padding-top: 4vh
   }
 
-  .launch-art {
-    height: 120px
-  }
-
-  .launch-art img {
-    width: 68px
-  }
-
   .taskbox {
     margin-top: 28px
   }
@@ -552,15 +511,7 @@ button:active {
 
 @media(max-width:680px) {
   .home {
-    padding: 6vh 16px 40px
-  }
-
-  .launch-art {
-    height: 115px
-  }
-
-  .launch-art img {
-    width: 65px
+    padding: 4vh 16px 95px
   }
 
   .launch h1 {
