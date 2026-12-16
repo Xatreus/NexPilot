@@ -172,7 +172,11 @@ def test_fail_closed(monkeypatch, status, metadata, expected):
 
 def test_snapshot_is_immutable_and_expires(monkeypatch):
     with TestClient(create_app(get_settings())) as client:
-        report = client.get("/api/v1/repositories/example").json()
+        assert client.get("/api/v1/repositories/example").status_code in {404, 422}
+        report = client.post(
+            "/api/v1/repositories/folder",
+            json={"name": "sample", "files": {"app/api.py": "def status():\n    return True\n"}},
+        ).json()
         key = report["snapshot_id"]
         endpoint = f"/api/v1/repositories/{key}/source"
         assert client.get(endpoint, params={"path": "../.env"}).status_code == 404

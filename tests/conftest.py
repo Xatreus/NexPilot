@@ -16,13 +16,17 @@ os.environ["GITHUB_TOKEN"] = ""
 
 @pytest.fixture(autouse=True)
 def isolated_store():
-    from app.db import Credential, SessionLocal, clear_history, engine, init_db
+    from app.db import Access, Credential, SessionLocal, clear_history, engine, init_db
+    from app.jobs import _jobs
     from app.repository import _cache
+
+    _jobs.clear()
 
     _cache.clear()
     init_db()
     clear_history()
     with SessionLocal() as session:
+        session.query(Access).delete()
         session.query(Credential).delete()
         session.commit()
     yield

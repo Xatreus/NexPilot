@@ -1,4 +1,4 @@
-"""Versioned HTTP API. Proposals are data. Only the separate CLI can apply them."""
+"""Repository, planning and model settings API. See jobs for task execution."""
 
 from typing import Annotated
 
@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.agent import ask, source_for
 from app.changes import propose
 from app.config import get_settings
-from app.db import clear_history, recent_inspections, record_inspection
+from app.db import clear_history, owner, recent_inspections, record_inspection
 from app.models import (
     Answer,
     AskRequest,
@@ -32,7 +32,7 @@ from app.providers import (
     remove_key,
     save_key,
 )
-from app.repository import inspect_repository, local_snapshot, snapshot
+from app.repository import github_snapshot, snapshot
 from app.services import create_plan
 
 router = APIRouter(prefix="/api/v1")
@@ -50,7 +50,7 @@ def health() -> HealthResponse:
     settings = get_settings()
     return HealthResponse(
         model_configured=any(item.source != "none" for item in provider_info()),
-        github_configured=bool(settings.github_token),
+        github_configured=bool(settings.github_token and owner.get() == "local"),
     )
 
 
@@ -63,14 +63,12 @@ async def plan_task(request: PlanRequest) -> EngineeringPlan:
 
 @router.post("/repositories/inspect")
 async def repository_inspection(request: RepositoryInspectRequest) -> RepositoryReport:
-    report = await inspect_repository(str(request.repository_url), request.index)
+    from app.integrations import github_key
+
+    access = github_key() if request.authenticated else None
+    report = (await github_snapshot(str(request.repository_url), request.index, access)).report
     log("repository", report.repository)
     return report
-
-
-@router.get("/repositories/example")
-def example() -> RepositoryReport:
-    return local_snapshot().report
 
 
 @router.get("/repositories/{key}")

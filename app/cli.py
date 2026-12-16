@@ -49,7 +49,7 @@ def plan(
 @app.command()
 @handle_errors
 def inspect(repo: Annotated[str | None, typer.Argument()] = None, index: bool = True):
-    """Inspect a public GitHub URL or the installed NexPilot example."""
+    """Inspect a public GitHub URL or the current Git checkout."""
     snap = asyncio.run(github_snapshot(repo, index)) if repo else local_snapshot()
     typer.echo(snap.report.model_dump_json(indent=2))
 
@@ -59,7 +59,7 @@ def inspect(repo: Annotated[str | None, typer.Argument()] = None, index: bool = 
 def ask(
     question: str, repo: str | None = None, model: bool = False, provider: ProviderId = "openrouter"
 ):
-    """Find a cited answer in the repository or the NexPilot example."""
+    """Find a cited answer in the repository or current Git checkout."""
     snap = asyncio.run(github_snapshot(repo)) if repo else local_snapshot()
     request = AskRequest(
         question=question, snapshot_id=snap.report.snapshot_id, use_model=model, provider=provider

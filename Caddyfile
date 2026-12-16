@@ -1,6 +1,6 @@
 {$NEXPILOT_HOST} {
     request_body {
-        max_size 320KB
+        max_size 2MB
     }
     reverse_proxy nexpilot:8000
 }

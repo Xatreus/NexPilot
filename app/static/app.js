@@ -159,16 +159,6 @@ function dialog(heading, html) {
   if (!modal.open) modal.showModal();
 }
 
-function connect(value = "") {
-  dialog("Open a repository", `<form id="connect">
-    <p>Inspect a public GitHub repository and its latest Actions runs.</p>
-    <label>GitHub URL<input name="url" type="url" placeholder="https://github.com/owner/repo" required value="${esc(value)}" autofocus></label>
-    <label class="check"><input type="checkbox" name="index" checked> Index selected source files for questions and edits</label>
-    <p class="muted">Read-only access. Up to 18 text files are held in server memory for 30 minutes.</p>
-    <div class="error"></div><button class="primary wide">Inspect repository ${icon("arrow")}</button></form>
-    <hr>${btn("example","Open local NexPilot source","repo","text")}`);
-}
-
 function displayRepo(r) {
   return r.repository.split("/").pop();
 }
@@ -176,22 +166,22 @@ function displayRepo(r) {
 function selectMode(provider) {
   state.provider = provider || "";
   state.useModel = Boolean(provider);
-  if(provider) sessionStorage.setItem("ai-provider",provider);
+  if (provider) sessionStorage.setItem("ai-provider", provider);
   else sessionStorage.removeItem("ai-provider");
   render();
 }
 
-async function settings(selected="", message="") {
+async function settings(selected = "", message = "") {
   const items = await api("settings/providers");
-  const chosen = selected || state.provider || items.find(p=>p.source!=="none")?.id;
-  const current = items.find(p=>p.id===chosen) || items[0];
+  const chosen = selected || state.provider || items.find(p => p.source !== "none")?.id;
+  const current = items.find(p => p.id === chosen) || items[0];
   const enabled = state.provider === current.id;
   const stored = current.source !== "none";
   dialog("Settings", `<section class="config">
     <div class="row"><h3>${icon("spark")} AI mode</h3>
       <label class="switcher"><input type="checkbox" id="ai-mode" aria-label="Use AI mode" ${state.useModel?"checked":""}><span></span></label>
     </div>
-    <p>AI mode sends prompts and selected code to your provider. Edits include the chosen file.</p>
+    <p>AI tasks send your prompt, project paths, CI failure details and selected files to your provider.</p>
     <form id="provider-settings" autocomplete="off">
       <label>Provider<select name="provider" id="provider">${items.map(p=>
         `<option value="${esc(p.id)}" ${p.id===current.id?"selected":""}>${esc(p.name)}${p.id===state.provider?" · Active":p.source!=="none"?" · Saved":""}</option>`
@@ -206,129 +196,119 @@ async function settings(selected="", message="") {
       <div class="error" role="status">${message?`<p class="pass">${esc(message)}</p>`:""}</div>
       <button class="primary wide" value="save" type="submit">${enabled?"Save changes":stored?"Use for AI mode":"Save key and enable AI mode"}</button>
     </form>
+    <div class="settings-links">${btn("github",state.github?"Manage GitHub":"Connect GitHub","branch","text")}
+      ${state.profile.operator&&state.profile.managed?btn("members","Manage users","list","text"):""}</div>
     <details><summary>Workspace data ${icon("down")}</summary>
-      <p>GitHub access is read-only. Activity stores your tasks and questions. Clear it from Activity. This tab keeps your current checklist.</p>
+      <p>GitHub writes require approval. Activity stores your tasks and questions. Clear it from Activity. This tab keeps your current checklist.</p>
     </details>
   </section>`);
-  const form=$("#provider-settings");
-  form.addEventListener("submit",async event=>{
+  const form = $("#provider-settings");
+  form.addEventListener("submit", async event => {
     event.preventDefault();
     event.stopPropagation();
-    if(form.hasAttribute("aria-busy")) return;
-    const action=event.submitter?.value || "save";
-    const apiKey=$("#api-key").value.trim();
-    const account=form.elements.namedItem("account")?.value.trim();
-    const payload=apiKey?{api_key:apiKey,account_id:account||null}:null;
-    const path="settings/providers/"+current.id;
-    const status=form.querySelector(".error");
-    if(action!=="remove" && !apiKey && (!stored||account)){
-      status.innerHTML=warn("Enter an API key first.");
+    if (form.hasAttribute("aria-busy")) return;
+    const action = event.submitter?.value || "save";
+    const apiKey = $("#api-key").value.trim();
+    const account = form.elements.namedItem("account")?.value.trim();
+    const payload = apiKey ? {
+      api_key: apiKey,
+      account_id: account || null
+    } : null;
+    const path = "settings/providers/" + current.id;
+    const status = form.querySelector(".error");
+    if (action !== "remove" && !apiKey && (!stored || account)) {
+      status.innerHTML = warn("Enter an API key first.");
       return;
     }
-    if(action==="remove" && !confirm("Remove the saved key for this provider?"))return;
-    status.innerHTML="";
-    form.setAttribute("aria-busy","true");
-    const controls=[...modal.querySelectorAll("button,input,select")];
-    controls.forEach(el=>el.disabled=true);
-    try{
-      if(action==="test"){
-        await api(path+"/test",payload,"POST");
-        status.innerHTML='<p class="pass">Connection verified.</p>';
-      }else if(action==="remove"){
-        await api(path,null,"DELETE");
-        if(enabled)selectMode("");
-        if(modal.open)await settings(current.id,"Key removed.");
-      }else{
-        if(payload)await api(path,payload);
+    if (action === "remove" && !confirm("Remove the saved key for this provider?")) return;
+    status.innerHTML = "";
+    form.setAttribute("aria-busy", "true");
+    const controls = [...modal.querySelectorAll("button,input,select")];
+    controls.forEach(el => el.disabled = true);
+    try {
+      if (action === "test") {
+        await api(path + "/test", payload, "POST");
+        status.innerHTML = '<p class="pass">Connection verified.</p>';
+      } else if (action === "remove") {
+        await api(path, null, "DELETE");
+        if (enabled) selectMode("");
+        $("#toast").textContent = "";
+        if (modal.open) await settings(current.id, "Key removed.");
+      } else {
+        if (payload) await api(path, payload);
         selectMode(current.id);
         modal.close();
         toast("AI mode enabled.");
       }
-    }catch(error){status.innerHTML=warn(error.message);}
-    finally{
+    } catch (error) {
+      status.innerHTML = warn(error.message);
+    } finally {
       form.removeAttribute("aria-busy");
-      controls.forEach(el=>el.disabled=false);
+      controls.forEach(el => el.disabled = false);
     }
   });
-  $("#provider").addEventListener("change",e=>{
-    $("#api-key").value="";
-    settings(e.target.value).catch(err=>toast(err.message));
+  $("#provider").addEventListener("change", e => {
+    $("#api-key").value = "";
+    settings(e.target.value).catch(err => toast(err.message));
   });
-  $("#ai-mode").addEventListener("change",e=>{
-    if(e.target.checked && !stored){
-      e.target.checked=false;
-      form.querySelector(".error").innerHTML=warn("Add a key to enable AI mode.");
-      $("#api-key").focus();return;
+  $("#ai-mode").addEventListener("change", e => {
+    if (e.target.checked && !stored) {
+      e.target.checked = false;
+      form.querySelector(".error").innerHTML = warn("Add a key to enable AI mode.");
+      $("#api-key").focus();
+      return;
     }
-    selectMode(e.target.checked?current.id:"");
+    selectMode(e.target.checked ? current.id : "");
     modal.close();
   });
 }
 
-async function openRepo(url = "", index = true, id = "") {
+async function openRepo(url = "", index = true, id = "", report = null, folder = null, authenticated = false) {
   const serial = ++requestId;
-  try {
-    const r = id ? await api("repositories/" + id) : url ? await api("repositories/inspect", {
+  const r = report || (id ? await api("repositories/" + id) :
+    await api("repositories/inspect", {
       repository_url: url,
-      index
-    }) : await api("repositories/example");
-    if (serial !== requestId) return;
-    if (!mayDiscard()) return;
-    Object.assign(state, {
-      repo: r,
-      path: r.indexed_files[0] || "",
-      plan: null,
-      answer: null,
-      proposal: null,
-      draft: null,
-      original: null,
-      task: "",
-      context: "",
-      instruction: "",
-      question: "",
-      index
-    });
-    const saved = JSON.parse(sessionStorage.getItem("checklist") || "null");
-    if (saved?.id === r.snapshot_id) {
-      state.task = saved.task;
-      state.context = saved.context;
-      state.done = new Set(saved.done);
-      state.plan = saved.plan;
-    } else sessionStorage.removeItem("checklist");
-    sessionStorage.setItem("source", JSON.stringify({
-      url,
       index,
-      id: r.snapshot_id
+      authenticated
     }));
-    $("#switch").innerHTML =
-      `${icon("repo")}<strong>${esc(displayRepo(r))}</strong>${icon("arrows")}`;
-    modal.close();
-    if (!id && location.hash && state.repo && main.dataset.loaded) go("overview");
-    else render();
-    main.dataset.loaded = "true";
-  } catch (error) {
-    if (id) return openRepo(url, index);
-    throw error;
-  }
+  if (serial !== requestId) return;
+  if (!mayDiscard()) return;
+  Object.assign(state, {
+    repo: r,
+    folder,
+    path: r.indexed_files[0] || "",
+    plan: null,
+    answer: null,
+    proposal: null,
+    draft: null,
+    original: null,
+    task: "",
+    context: "",
+    instruction: "",
+    question: "",
+    index
+  });
+  const saved = JSON.parse(sessionStorage.getItem("checklist") || "null");
+  if (saved?.id === r.snapshot_id) {
+    state.task = saved.task;
+    state.context = saved.context;
+    state.done = new Set(saved.done);
+    state.plan = saved.plan;
+  } else sessionStorage.removeItem("checklist");
+  sessionStorage.setItem("source", JSON.stringify({
+    url,
+    index,
+    id: r.snapshot_id
+  }));
+  $("#switch").innerHTML =
+    `${icon("repo")}<strong>${esc(displayRepo(r))}</strong>${icon("arrows")}`;
+  modal.close();
+  if (!id && location.hash && !["#files", "#plan", "#ask", "#changes", "#runs", "#overview"].includes(location
+      .hash)) go("overview");
+  else render();
+  main.dataset.loaded = "true";
 }
 
-function hero(r) {
-  const repo = displayRepo(r);
-  return `<section class="hero">
-    <div class="illustration"></div>
-    <div class="hero-content">
-      <div class="eyebrow">${icon("repo")} ${r.url?"Public repository":"Local snapshot"}</div>
-      <h1>${esc(repo)}</h1>
-      <p>${esc(r.description||"Public GitHub repository")}</p>
-      <div class="meta">
-        <span>${icon("branch")}${esc(r.default_branch||"Local source")}</span>
-        <span>${icon("code")}${esc(r.revision.slice(0,7))}</span>
-        <span>${icon("file")}${r.file_count} files</span>
-      </div>
-    </div>
-    <button class="icon refresh" data-action="refresh" title="Refresh snapshot" aria-label="Refresh snapshot">${icon("refresh")}</button>
-  </section>${r.limitations.map(warn).join("")}`;
-}
 const suggestions = [
   ["layers", "Explain the architecture", "Where are the entry points, API routes and database?"],
   ["flow", "How does CI work?", "What tests and lint commands run in the CI workflow?"],
@@ -373,13 +353,6 @@ function breakdown(r) {
     ${rows.map(([l,v],i)=>`<div class="lang"><i class="color${i}"></i>${esc(l)}<span>${(v*100/total).toFixed(1)}%</span></div>`).join("")||note("No recognized source files.")}</section>`;
 }
 
-function overview(r) {
-  return hero(r) + `<section class="prompt"><div class="row"><h2>${icon("spark")} Ask NexPilot</h2>
-    ${btn("connect","Open repository","plus","text")}</div>${composer()}
-    <div class="suggestions">${suggestions.map(([ic,label],i)=>btn("suggest",label,ic,"chip",i)).join("")}</div></section>
-    <div class="columns">${checks(r)}${breakdown(r)}</div>`;
-}
-
 function refs(sources) {
   if (!sources.length) return "";
   return `<h3>Sources</h3>${sources.map((s,i)=>`<details class="source" ${i===0?"open":""}><summary>[${i+1}] ${esc(s.path)} · L${s.start}–${s.end} ${icon("down")}</summary>
@@ -394,7 +367,7 @@ function answers() {
       ${warn(a.warning)}<p class="prose">${esc(a.answer)}</p>${refs(a.sources)}
       ${btn("from-answer","Use in a plan","list")}</section>` :
       `<div class="suggestions">${suggestions.slice(0,2).map(([ic,l],i)=>btn("suggest",l,ic,"chip",i)).join("")}</div>`
-      );
+    );
 }
 
 function planner() {
@@ -406,7 +379,7 @@ function planner() {
       ${p.steps.map((s,i)=>`<label class="step"><input type="checkbox" data-step="${i}" ${state.done.has(i)?"checked":""}><span><strong>${esc(s.title)}</strong>${esc(s.details)}</span></label>`).join("")}
       <h3>Risks</h3>${list(p.risks)}<h3>Acceptance criteria</h3>${list(p.acceptance_criteria)}
       <h3>Assumptions</h3>${list(p.assumptions)}${refs(p.sources)}
-      ${btn("from-plan","Prepare a change","diff","primary")}</section>` : "");
+      ${btn("from-plan","Run with agent","diff","primary")}</section>` : "");
 }
 
 function markdown(p) {
@@ -419,7 +392,7 @@ function markdown(p) {
 function files(r) {
   return title("File explorer",
       `${r.indexed_files.length} files available for questions and edits. Showing up to 80 paths per group.`,
-      btn("connect", "Open repository", "plus")) +
+      btn("connect", "Connect project", "plus")) +
     `<input type="search" aria-label="Filter files" id="filter" placeholder="Filter by path…"><section class="card result">
       ${Object.entries(r.file_map).map(([k,v])=>`<details open class="group"><summary>${icon("folder")}${esc(k)} · ${v.length} ${icon("down")}</summary><div>${v.map(fileLink).join("")}</div></details>`).join("")}
       <p id="none" hidden>No matching files.</p></section>`;
@@ -429,21 +402,21 @@ function runs(r) {
   const failures = r.runs.filter(x => ["failure", "timed_out"].includes(x.status));
   return title("CI runs", r.url ?
       `Latest runs on ${r.default_branch}. ${failures.length} failed or timed out.` :
-      "Open a public repository to see its GitHub Actions history.",
-      r.url ? btn("refresh", "Refresh", "refresh") : btn("live", "Inspect on GitHub", "flow", "primary")) +
+      "Open a GitHub repository to see its GitHub Actions history.",
+      r.url ? btn("refresh", "Refresh", "refresh") : btn("live", "Connect GitHub repository", "flow", "primary")) +
     `<section class="card"><h2>${icon("flow")} Workflow timeline</h2>
       ${r.runs.map((run,i)=>`<article class="run"><div class="row">${link(run.url,run.name+" #"+run.number)}<span class="tag ${run.status==="success"?"pass":"neutral"}">${esc(run.status)}</span></div>
         <small>${esc(run.commit)} · ${when(run.created_at)}</small>
         ${run.failures.length?list(run.failures):""}
-        ${failures.includes(run)?btn("fix","Plan a fix","list","btn",i):""}</article>`).join("")||
-      note(r.url?"No run data returned for this branch.":"Local snapshots do not query GitHub automatically.")}
+        ${failures.includes(run)?btn("fix","Fix with agent","spark","btn",i)+btn("retry-ci","Rerun failed jobs","refresh","btn",i):""}</article>`).join("")||
+      note(r.url?"No run data returned for this branch.":"Folder imports have no Actions history.")}
       <h3>Configuration</h3>${["CI workflow","Container setup","Deployment"].map(k=>(r.file_map[k]||[]).map(fileLink).join("")).join("")||note("No recognized workflow or deployment paths.")}
       ${btn("runbook","Find recovery instructions","book","btn")}</section>`;
 }
 
 function changes(r) {
   const p = state.proposal;
-  return title("Changes", "Review one file at a time. The dashboard never writes to your checkout.") +
+  return title("Changes", "Preview one file at a time and export a patch or CLI review bundle.") +
     (!r.indexed_files.length ? btn("connect", "Open an indexed repository", "plus") :
       `<section class="card"><form id="edit"><label>Source file<select id="path">${r.indexed_files.map(f=>`<option ${f===state.path?"selected":""}>${esc(f)}</option>`).join("")}</select></label>
     ${state.useModel?`<label>Describe an edit<input name="instruction" maxlength="4000" value="${esc(state.instruction)}"></label>
@@ -486,38 +459,11 @@ async function historyPage() {
     const events = await api("history?limit=50");
     target.innerHTML = events.map(x =>
         `<div class="event"><span class="tag">${esc(x.kind)}</span><span>${esc(["preview","repository"].includes(x.kind)?x.subject.replace(/^[^/]+\//,""):x.subject)}</span><small>${when(x.created_at)}</small>${["plan","question","repository"].includes(x.kind)&&!x.subject.startsWith("[Sensitive")?btn("reopen-"+x.kind,"Reuse","arrow","text",x.subject):""}</div>`
-        ).join("") ||
+      ).join("") ||
       note("Your inspections, questions, plans and checks will appear here.");
   } catch (e) {
     target.innerHTML = warn(e.message);
   }
-}
-
-function render() {
-  const r = state.repo;
-  if (!r) return;
-  const hash = location.hash.slice(1);
-  const page = state.page = Object.hasOwn(labels, hash) ? hash : "overview";
-  document.body.classList.remove("menu");
-  document.querySelectorAll("nav a").forEach(a => a.setAttribute("aria-current", a.hash === "#" + page ?
-    "page" : "false"));
-  $("#crumb").textContent = labels[page];
-  document.title = labels[page] + " · NexPilot";
-  main.innerHTML = ({
-    overview,
-    ask: answers,
-    plan: planner,
-    files,
-    runs,
-    changes,
-    activity: () => title("Activity", "The latest 50 events stored on this device.", btn("clear",
-        "Clear activity", "history")) +
-      '<section id="events" class="card">Loading…</section>'
-  })[page](r);
-  document.querySelectorAll("[data-size]").forEach(el => el.style.flex = el.dataset.size);
-  if (page === "changes" && $("#code") && state.draft === null) loadDraft();
-  if (page === "activity") historyPage();
-  window.scrollTo(0, 0);
 }
 
 function hasDraft() {
@@ -556,8 +502,10 @@ async function handle(action, value, el) {
     case "connect":
       return connect();
     case "reopen-plan":
+      if (!r) return connect();
       return startPlan(value);
     case "reopen-question":
+      if (!r) return connect();
       state.question = value;
       state.answer = null;
       return go("ask");
@@ -569,12 +517,12 @@ async function handle(action, value, el) {
       return modal.close();
     case "settings":
       return settings();
-    case "example":
-      return openRepo();
+
     case "refresh":
+      if (!r?.url) return connect();
       el.disabled = true;
       try {
-        await openRepo(r.url, state.index);
+        await openRepo(r.url, state.index, "", null, null, r.authenticated);
         toast("Snapshot refreshed.");
       } finally {
         el.disabled = false;
@@ -589,13 +537,11 @@ async function handle(action, value, el) {
       return startPlan(state.question, state.answer.answer);
     case "from-plan":
       if (!mayDiscard()) return;
-      state.instruction = state.plan.title;
-      setFile(state.plan.sources[0]?.path || state.path);
-      return go("changes");
+      return newTask(state.plan.title + "\n" + state.plan.steps.map(s => s.details).join("\n").slice(0, 2000));
     case "fix": {
       const run = r.runs[value];
-      return startPlan("Fix CI failure in " + run.name + " #" + run.number, run.failures.join("\n") || run
-        .url);
+      return newTask("Fix the failing CI workflow " + run.name + " #" + run.number + "\n" + run.failures.join(
+        "\n"));
     }
     case "runbook":
       state.question = "Where is the deployment incident recovery or rollback runbook?";
@@ -627,7 +573,7 @@ async function handle(action, value, el) {
     case "clear":
       return dialog("Clear local activity?",
         `<p>This deletes all saved events, including check results.</p><div class="actions">${btn("close","Cancel")}${btn("confirm-clear","Clear activity","","primary")}</div>`
-        );
+      );
     case "confirm-clear":
       await api("history", null, "DELETE");
       sessionStorage.removeItem("checklist");
@@ -635,15 +581,21 @@ async function handle(action, value, el) {
       return historyPage();
     case "retry":
       return boot();
+    default:
+      return actionFor(action, value, el);
   }
 }
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-action]");
-  if (el) handle(el.dataset.action, el.dataset.value, el).catch(err => toast(err.message));
+  if (el) handle(el.dataset.action, el.dataset.value, el).catch(err => {
+    if (modal.open) dialog("Action unavailable", warn(err.message));
+    else toast(err.message);
+  });
 });
 document.addEventListener("input", e => {
   const t = e.target;
-  if (["question", "task", "context", "draft", "instruction"].includes(t.name)) state[t.name] = t.value;
+  if (["question", "task", "context", "draft", "instruction", "prompt"].includes(t.name)) state[t.name] = t
+    .value;
   if (t.id === "code") {
     state.proposal = null;
     $("#preview")?.remove();
@@ -703,9 +655,38 @@ document.addEventListener("submit", async e => {
     const payload = {
       snapshot_id: r?.snapshot_id,
       use_model: state.useModel,
-      ...(state.useModel?{provider:state.provider}:{})
+      ...(state.useModel ? {
+        provider: state.provider
+      } : {})
     };
-    if (f.id === "connect") await openRepo(data.get("url").trim(), data.has("index"));
+    if (f.id === "connect") {
+      const raw = data.get("url").trim();
+      const url = raw.includes("://") ? raw : "https://github.com/" + raw;
+      await openRepo(url, true, "", null, null, data.has("auth"));
+    }
+    if (f.id === "task-run") await startTask();
+    if (f.id === "github-key") {
+      await api("settings/github", {
+        token: data.get("credential").trim()
+      });
+      state.github = true;
+      modal.close();
+      render();
+      toast("GitHub connected.");
+    }
+    if (f.id === "invite") {
+      const result = await api("members", {
+        name: data.get("member").trim()
+      });
+      dialog("Workspace created",
+        '<p>Copy this personal password now. It is shown once.</p><input id="access-key" type="password" readonly><button id="copy-key" class="primary wide">Copy password</button>'
+        );
+      $("#access-key").value = result.key;
+      $("#copy-key").onclick = async () => {
+        await navigator.clipboard.writeText(result.key);
+        $("#copy-key").textContent = "Copied";
+      };
+    }
     if (f.id === "ask") {
       const answer = await api("ask", {
         ...payload,
@@ -762,25 +743,6 @@ document.addEventListener("submit", async e => {
 });
 modal.addEventListener("close", () => {
   modal.classList.remove("reader");
-  if(!modal.open)modal.replaceChildren();
+  if (!modal.open) modal.replaceChildren();
 });
-window.addEventListener("hashchange", render);
-async function boot() {
-  try {
-    state.health = await api("health");
-    $("#health").className = "online";
-    $("#health").textContent = "API online";
-    $("#version").textContent = "NexPilot v" + state.health.version;
-    const active = sessionStorage.getItem("ai-provider");
-    if(active && (await api("settings/providers")).some(p=>p.id===active && p.source!=="none")){
-      state.provider=active; state.useModel=true;
-    }
-    const saved = JSON.parse(sessionStorage.getItem("source") || "{}");
-    await openRepo(saved.url, saved.index, saved.id);
-  } catch (err) {
-    if (!state.health.status) $("#health").textContent = "Offline";
-    main.innerHTML = warn(err.message) + btn("retry", "Retry", "refresh") + btn("example",
-      "Open local source", "repo");
-  }
-}
-boot();
+window.addEventListener("hashchange", () => render());

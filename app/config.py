@@ -1,4 +1,4 @@
-"""Environment-backed local and single-owner deployment settings."""
+"""Environment-backed local and managed deployment settings."""
 
 from functools import lru_cache
 from typing import Literal

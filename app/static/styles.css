@@ -1,14 +1,14 @@
 :root {
   color-scheme: dark;
-  --bg: #0d0e13;
-  --surface: #14151c;
-  --raised: #1c1d27;
-  --line: #292a35;
-  --text: #f1f1f7;
-  --muted: #a0a1b3;
-  --dim: #838596;
-  --accent: #b5a0ff;
-  --mint: #5bdeb1;
+  --bg: #090d0b;
+  --surface: #111714;
+  --raised: #19221e;
+  --line: #25312b;
+  --text: #f3f8f4;
+  --muted: #a3afa8;
+  --dim: #84948b;
+  --accent: #6ded9e;
+  --mint: #58ecad;
   --rail: 226px;
   font: 14px/1.55 "Segoe UI", system-ui, sans-serif;
   color: var(--text);
@@ -173,7 +173,7 @@ h3 {
   position: fixed;
   inset: 0 auto 0 0;
   width: var(--rail);
-  background: #101117;
+  background: #0c110f;
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -194,8 +194,8 @@ h3 {
 
 .switch {
   flex-shrink: 0;
-  background: #191a22;
-  border: 1px solid #31323e;
+  background: #151e19;
+  border: 1px solid #303e37;
   border-radius: 9px;
   font-size: 13px;
   padding: 11px 12px;
@@ -232,7 +232,7 @@ nav>span {
 
 nav a,
 .nav {
-  color: #b0b1c1;
+  color: #b4bfb8;
   justify-content: flex-start;
   gap: 12px;
   border-radius: 8px;
@@ -252,8 +252,8 @@ nav a:hover,
 }
 
 nav [aria-current=page] {
-  background: #272239;
-  color: #c6b5ff
+  background: #133823;
+  color: #80ffa9
 }
 
 .foot {
@@ -271,10 +271,10 @@ nav [aria-current=page] {
   display: grid;
   place-items: center;
   border-radius: 9px;
-  background: #23242e;
+  background: #1c2823;
   width: 34px;
   height: 34px;
-  color: #c2c3d1
+  color: #c8d2ca
 }
 
 .device b,
@@ -304,7 +304,7 @@ header {
 
 header b {
   font-weight: 500;
-  color: #e6e5eb
+  color: #e1ebe4
 }
 
 header .breadcrumb .i,
@@ -341,7 +341,7 @@ header .icon {
 .divider {
   height: 16px;
   width: 1px;
-  background: #333441;
+  background: #2d4035;
   margin: 0 5px
 }
 
@@ -354,7 +354,7 @@ header .icon {
 .external:hover,
 .stats a:hover,
 .path:hover {
-  color: #e6e0ff
+  color: #c3ffdc
 }
 
 main {
@@ -362,121 +362,6 @@ main {
   padding: 30px clamp(24px, 4.2vw, 70px) 48px;
   margin: auto;
   outline: none !important
-}
-
-.hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: 16px;
-  border: 1px solid #3d3359;
-  background: linear-gradient(112deg, #1b1929, #19152c 78%, #201937);
-  min-height: 204px;
-  display: flex;
-  align-items: center;
-  padding: 30px 34px
-}
-
-.illustration {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 56%;
-  max-width: 514px;
-  background: url(stack.svg) no-repeat center right;
-  background-size: cover;
-  mask-image: linear-gradient(90deg, transparent, #000 33%);
-  z-index: -1
-}
-
-.hero-content {
-  max-width: 62%;
-  overflow-wrap: anywhere
-}
-
-.eyebrow {
-  color: #bda8ff;
-  gap: 8px
-}
-
-.eyebrow .i {
-  width: 16px;
-  height: 16px
-}
-
-.hero h1 {
-  font-size: clamp(24px, 2.45vw, 34px);
-  letter-spacing: -1.15px;
-  margin: 12px 0 6px
-}
-
-.hero h1 span {
-  color: #bbb6d2;
-  font-weight: 440
-}
-
-.hero p {
-  font-size: 14px;
-  color: #b9b5cd;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden
-}
-
-.meta {
-  margin-top: 23px;
-  gap: 0;
-  flex-wrap: wrap;
-  row-gap: 8px
-}
-
-.meta span {
-  color: #c3bfd8;
-  gap: 7px;
-  line-height: 14px;
-  font-size: 12px
-}
-
-.meta span+span {
-  padding-left: 17px;
-  margin-left: 17px;
-  border-left: 1px solid #474258
-}
-
-.meta .i,
-.text .i,
-.stats a .i,
-.path .i,
-.external .i,
-.mode .i,
-.chip .i,
-.btn .i {
-  width: 16px;
-  height: 16px
-}
-
-.icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  color: #b9b9ca;
-  flex-shrink: 0
-}
-
-.refresh {
-  position: absolute;
-  top: 15px;
-  right: 15px;
-  background: #211e3599;
-  border: 1px solid #494161
-}
-
-.refresh .i {
-  width: 15px
-}
-
-.refresh:disabled .i {
-  animation: spin .9s linear infinite
 }
 
 .prompt {
@@ -511,16 +396,16 @@ dialog {
 }
 
 .composer {
-  background: linear-gradient(110deg, #191922, #17171f);
-  border-color: #423b56;
+  background: linear-gradient(110deg, #131c18, #101814);
+  border-color: #304e3c;
   padding: 16px 17px 13px;
   margin-top: 14px;
   box-shadow: 0 3px 18px #0001
 }
 
 .composer:focus-within {
-  border-color: #9277e4;
-  box-shadow: 0 0 0 3px #926cff12
+  border-color: #59ca80;
+  box-shadow: 0 0 0 3px #67ffa312
 }
 
 .composer textarea {
@@ -544,7 +429,7 @@ dialog {
 }
 
 .mode {
-  color: #bbb9cd;
+  color: #b6c9be;
   font-size: 12px;
   gap: 7px;
   border-radius: 6px;
@@ -567,12 +452,12 @@ dialog {
 }
 
 .primary {
-  color: #140f27;
-  background: #b49bff
+  color: #031a0f;
+  background: #65ee98
 }
 
 .primary:hover {
-  background: #c6b4ff
+  background: #a4ffbc
 }
 
 .send {
@@ -596,16 +481,16 @@ dialog {
 
 .chip,
 .btn {
-  background: #191a22;
-  border: 1px solid #30313d;
-  color: #cfcedd
+  background: #151e19;
+  border: 1px solid #2d3933;
+  color: #cdd9d2
 }
 
 .btn:hover,
 .chip:hover,
 .switch:hover {
-  background: #242331;
-  border-color: #5a526f
+  background: #182c22;
+  border-color: #477156
 }
 
 .suggestions {
@@ -618,13 +503,13 @@ dialog {
   font-weight: 450;
   font-size: 12.5px;
   padding: 7px 12px;
-  background: #15161e;
+  background: #111815;
   border-radius: 20px;
   gap: 7px
 }
 
 .chip .i {
-  color: #ac9adf
+  color: #84e9ac
 }
 
 .columns {
@@ -645,10 +530,10 @@ dialog {
 .tag {
   display: inline-flex;
   align-items: center;
-  background: #242331;
-  border: 1px solid #353445;
+  background: #182c22;
+  border: 1px solid #314439;
   font-size: 11.5px;
-  color: #c6c3d5;
+  color: #c9d7cf;
   border-radius: 20px;
   padding: 3px 10px;
   white-space: nowrap
@@ -661,7 +546,7 @@ dialog {
 summary {
   list-style: none;
   font-size: 13px;
-  color: #d3d2e0;
+  color: #cfdcd4;
   padding: 11px 0
 }
 
@@ -754,7 +639,7 @@ details .external {
 }
 
 .lang {
-  color: #d0ceda;
+  color: #d6ddd8;
   font-size: 13px;
   margin-top: 9px
 }
@@ -772,7 +657,7 @@ details .external {
 }
 
 .color0 {
-  background: #a28bff
+  background: #65e098
 }
 
 .color1 {
@@ -829,7 +714,7 @@ li {
 
 .step {
   align-items: flex-start;
-  color: #babaca;
+  color: #b7c8be;
   font-size: 14px;
   cursor: pointer
 }
@@ -851,7 +736,7 @@ input,
 textarea,
 select {
   background: var(--bg);
-  border: 1px solid #353542;
+  border: 1px solid #2f4137;
   border-radius: 8px;
   width: 100%;
   padding: 11px 13px;
@@ -862,7 +747,7 @@ select {
 
 input::placeholder,
 textarea::placeholder {
-  color: #9594a7;
+  color: #83968a;
   opacity: 1
 }
 
@@ -876,7 +761,7 @@ input[type=checkbox] {
 
 label {
   font-size: 13px;
-  color: #dddded;
+  color: #dbe5df;
   display: block;
   margin: 18px 0
 }
@@ -905,7 +790,7 @@ label {
   word-break: break-word;
   font: 13px/1.75 Consolas, monospace;
   padding: 3px 0;
-  color: #c9bef8
+  color: #9ceabd
 }
 
 .group>div {
@@ -927,7 +812,7 @@ pre,
 #code {
   display: block;
   font: 13px/1.65 Consolas, monospace;
-  background: #0e0e15;
+  background: #090e0c;
   border-radius: 8px;
   padding: 14px;
   max-height: 54vh;
@@ -1016,8 +901,8 @@ dialog hr {
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: #292737;
-  border: 1px solid #484456;
+  background: #193428;
+  border: 1px solid #375742;
   border-radius: 10px;
   box-shadow: 0 10px 35px #0005;
   padding: 12px 22px;
@@ -1070,17 +955,11 @@ form[aria-busy]::after {
     background-size: 100% auto
   }
 
-  .hero {
-    padding: 26px
-  }
 
   .numbers small {
     font-size: 11px
   }
 
-  .hero-content {
-    max-width: 65%
-  }
 }
 
 @media(max-width:940px) {
@@ -1161,24 +1040,9 @@ form[aria-busy]::after {
     display: none
   }
 
-  .hero {
-    min-height: 180px;
-    padding: 20px
-  }
 
-  .hero-content {
-    max-width: 100%
-  }
 
-  .hero h1 {
-    font-size: 23px;
-    margin: 10px 0 7px
-  }
 
-  .hero p {
-    font-size: 12px;
-    max-width: 76%
-  }
 
   .illustration {
     width: 60%;
@@ -1188,10 +1052,6 @@ form[aria-busy]::after {
     mask-image: linear-gradient(90deg, transparent, #000 70%)
   }
 
-  .refresh {
-    top: 10px;
-    right: 10px
-  }
 
   .meta {
     margin-top: 19px
@@ -1268,27 +1128,112 @@ form[aria-busy]::after {
     padding: 17px
   }
 
-  .hero .eyebrow {
-    font-size: 10px
-  }
 }
 
-.config h3 {display:flex; align-items:center; gap:9px; margin:0; font-size:15px}
-.config h3 .i {color:var(--accent)}
-.config>.row {margin-top:16px; border-top:1px solid var(--line); padding-top:19px}
-.config p, .config label {margin:10px 0}
-.config .switcher {position:relative; margin:0; cursor:pointer}
-.switcher input {position:absolute; margin:0; inset:0; width:100%;height:100%;opacity:0;cursor:pointer}
-.switcher span {display:block;width:40px;height:23px;border-radius:20px;background:#444555;padding:3px}
-.switcher span:after {content:"";display:block;width:17px;height:17px;background:white;border-radius:50%;transition:transform .2s}
-.switcher input:focus-visible+span {outline:2px solid var(--accent);outline-offset:3px}
-.switcher input:checked+span {background:#8254ec}
-.switcher input:checked+span:after {transform:translateX(17px)}
-.provider-info {display:flex;justify-content:space-between;gap:9px;color:var(--muted);font:12px/1.4 Consolas,monospace}
-.provider-info code {overflow-wrap:anywhere}
-.provider-info small {white-space:nowrap}
-.config .controls {margin:17px 0 3px}
-.config .remove {color:#ffadad;font-size:13px}
-.config details {margin-top:19px}
-.config summary {justify-content:space-between}
-.config .pass {color:var(--mint)}
+.config h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 15px
+}
+
+.config h3 .i {
+  color: var(--accent)
+}
+
+.config>.row {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 19px
+}
+
+.config p,
+.config label {
+  margin: 10px 0
+}
+
+.config .switcher {
+  position: relative;
+  margin: 0;
+  cursor: pointer
+}
+
+.switcher input {
+  position: absolute;
+  margin: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer
+}
+
+.switcher span {
+  display: block;
+  width: 40px;
+  height: 23px;
+  border-radius: 20px;
+  background: #394740;
+  padding: 3px
+}
+
+.switcher span:after {
+  content: "";
+  display: block;
+  width: 17px;
+  height: 17px;
+  background: white;
+  border-radius: 50%;
+  transition: transform .2s
+}
+
+.switcher input:focus-visible+span {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px
+}
+
+.switcher input:checked+span {
+  background: #19bb6a
+}
+
+.switcher input:checked+span:after {
+  transform: translateX(17px)
+}
+
+.provider-info {
+  display: flex;
+  justify-content: space-between;
+  gap: 9px;
+  color: var(--muted);
+  font: 12px/1.4 Consolas, monospace
+}
+
+.provider-info code {
+  overflow-wrap: anywhere
+}
+
+.provider-info small {
+  white-space: nowrap
+}
+
+.config .controls {
+  margin: 17px 0 3px
+}
+
+.config .remove {
+  color: #ffadad;
+  font-size: 13px
+}
+
+.config details {
+  margin-top: 19px
+}
+
+.config summary {
+  justify-content: space-between
+}
+
+.config .pass {
+  color: var(--mint)
+}

@@ -19,17 +19,18 @@ from app.repository import SourceError
 runner = CliRunner()
 
 
-def test_public_cli():
+def test_plan_cli():
     result = runner.invoke(app, ["plan", "Add API key authentication"])
     assert result.exit_code == 0
     assert "401" in json.loads(result.stdout)["steps"][1]["details"]
-    result = runner.invoke(app, ["ask", "Where are the API routes?"])
+
+
+def test_public_cli(checkout):
+    result = runner.invoke(app, ["ask", "Where is print used in main.py?"])
     assert result.exit_code == 0
-    assert "app/api.py" in json.loads(result.stdout)["answer"]
+    assert "main.py" in json.loads(result.stdout)["answer"]
     result = runner.invoke(app, ["inspect"])
-    assert {"app/main.py", "tests/test_production.py"} <= set(
-        json.loads(result.stdout)["indexed_files"]
-    )
+    assert json.loads(result.stdout)["indexed_files"] == ["main.py"]
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-"""Bounded read-only snapshots. Only this module talks to GitHub."""
+"""Read a user-selected project into a bounded, tenant-scoped snapshot."""
 
 import asyncio
 import hashlib
@@ -16,6 +16,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from app.config import get_settings
+from app.db import owner as workspace
 from app.models import RepositoryFinding, RepositoryReport, WorkflowRun
 
 MAX_FILE = 48 * 1024
@@ -101,7 +102,7 @@ def parse_github_url(url: str) -> tuple[str, str]:
         or parts.fragment
         or not match
     ):
-        raise RepositoryInputError("Use a public URL like https://github.com/owner/repo.")
+        raise RepositoryInputError("Use a URL like https://github.com/owner/repo.")
     owner, name = match.groups()
     name = name.removesuffix(".git")
     if name in {"", ".", ".."} or len(name) > 100 or "_" in owner:
@@ -110,6 +111,8 @@ def parse_github_url(url: str) -> tuple[str, str]:
 
 
 def allowed(path: str) -> bool:
+    if path in {".dockerignore", ".gitignore"}:
+        return True
     if not re.fullmatch(r"[\w./@+-]{1,250}", path, re.ASCII):
         return False
     parts = path.lower().split("/")
@@ -125,7 +128,16 @@ def allowed(path: str) -> bool:
     name = parts[-1]
     return (
         name in MANIFESTS
-        or name in {"dockerfile", "readme", "makefile", "procfile"}
+        or name
+        in {
+            "dockerfile",
+            "readme",
+            "makefile",
+            "procfile",
+            "tsconfig.json",
+            "pytest.ini",
+            "vite.config.json",
+        }
         or PurePosixPath(name).suffix in {*LANGUAGES, ".md", ".mdx", ".rst", ".yml", ".yaml"}
     )
 
@@ -255,10 +267,22 @@ def guidance(label: str, paths: list[str], texts: dict[str, str]) -> str:
 class Snapshot:
     report: RepositoryReport
     texts: dict[str, str]
+    workspace: str
+    paths: set[str]
+    modes: dict[str, str]
+    blocked: set[str]
 
 
 _lock = RLock()
 _cache: OrderedDict[str, tuple[float, Snapshot]] = OrderedDict()
+
+
+def purge_snapshots():
+    with _lock:
+        now = time.monotonic()
+        for key, (created, _) in list(_cache.items()):
+            if now - created >= 1800:
+                del _cache[key]
 
 
 def snapshot(key: str) -> Snapshot:
@@ -268,6 +292,8 @@ def snapshot(key: str) -> Snapshot:
 
 def _lookup(key: str) -> Snapshot:
     item = _cache.get(key)
+    if item and item[1].workspace != workspace.get():
+        raise SourceError("Project not found.", 404)
     if not item or time.monotonic() - item[0] >= 1800:
         _cache.pop(key, None)
         raise SourceError("Snapshot expired. Reload the repository to continue.", 410)
@@ -286,6 +312,9 @@ def assemble(
     runs=None,
     warnings=None,
     partial=False,
+    modes=None,
+    blocked=None,
+    authenticated=False,
 ) -> Snapshot:
     metadata = metadata or {}
     groups: dict[str, list[str]] = {}
@@ -314,6 +343,8 @@ def assemble(
     report = RepositoryReport(
         snapshot_id=uuid.uuid4().hex,
         repository=repository,
+        private=metadata.get("private", False),
+        authenticated=authenticated,
         revision=revision,
         url=url,
         default_branch=metadata.get("default_branch"),
@@ -329,65 +360,53 @@ def assemble(
         runs=runs or [],
         limitations=limits,
     )
-    result = Snapshot(report, texts)
+    result = Snapshot(report, texts, workspace.get(), set(paths), modes or {}, blocked or set())
     with _lock:
+        purge_snapshots()
         _cache[report.snapshot_id] = (time.monotonic(), result)
-        while len(_cache) > 12:
+        owned = [key for key, (_, snap) in _cache.items() if snap.workspace == workspace.get()]
+        for key in owned[:-6]:
+            del _cache[key]
+        while len(_cache) > 64:
             _cache.popitem(last=False)
     return result
 
 
-def local_snapshot() -> Snapshot:
-    """A first-run workspace from this distribution, never a caller-supplied directory."""
-    root = Path(__file__).resolve().parent.parent
-    files = [*root.glob("app/*.py"), *root.glob("app/static/*")]
-    if (root / "pyproject.toml").is_file() and (root / "README.md").is_file():
-        files += [*root.glob("tests/*.py"), *root.glob(".github/workflows/*.yml")]
-        files += [
-            root / f
-            for f in (
-                "pyproject.toml",
-                "README.md",
-                "SECURITY.md",
-                "ARCHITECTURE.md",
-                "ROADMAP.md",
-                "Dockerfile",
-                "requirements.txt",
-                "pytest.ini",
-            )
-        ]
-    paths = [
-        p.relative_to(root).as_posix()
-        for p in files
-        if p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(root)
-    ]
-    texts = {}
-    digest = hashlib.sha256()
-    for path in sorted(paths):
-        with (root / path).open("rb") as source:
-            data = source.read(MAX_FILE + 1)
-        digest.update(path.encode() + b"\0" + data)
-        text = read_text(data) if allowed(path) else None
-        if text:
-            texts[path] = text
-    return assemble(
-        "NexPilot",
-        digest.hexdigest(),
-        paths,
-        texts,
-        metadata={
-            "language": "Python",
-            "description": "An AI software engineering and DevOps assistant.",
-        },
+def local_snapshot(directory: Path | None = None) -> Snapshot:
+    """CLI only. Read the working directory explicitly selected by the caller."""
+    import subprocess
+
+    root = (directory or Path.cwd()).resolve()
+    tracked = (
+        subprocess.run(
+            ["git", "ls-files", "-z"], cwd=root, check=True, timeout=15, capture_output=True
+        )
+        .stdout.decode("utf8")
+        .split("\0")
     )
+    paths = [p for p in tracked[:MAX_TREE] if p and allowed(p)]
+    texts = {}
+    for path in select_files(paths):
+        file = root / path
+        if file.is_file() and not file.is_symlink() and file.resolve().is_relative_to(root):
+            with file.open("rb") as f:
+                text = read_text(f.read(MAX_FILE + 1))
+                if text:
+                    texts[path] = text
+    return folder_snapshot(root.name, texts, paths)
+
+
+def folder_snapshot(name, texts, paths=None):
+    digest = hashlib.sha256()
+    for path, text in sorted(texts.items()):
+        digest.update(path.encode() + b"\0" + text.encode() + b"\0")
+    return assemble(name, digest.hexdigest(), paths or list(texts), texts)
 
 
 async def fetch(client, url, limit=512000, **kwargs):
     async with client.stream("GET", url, **kwargs) as response:
         if response.status_code == 404:
-            raise SourceError(
-                "Repository or resource unavailable. Check the public GitHub URL.", 404
-            )
+            raise SourceError("Check the GitHub URL and repository permissions.", 404)
         if response.status_code in {403, 429}:
             raise SourceError("GitHub denied access or reached its rate limit. Retry later.", 429)
         if response.status_code == 409:
@@ -438,12 +457,13 @@ async def workflows(client, base, web, branch, warnings):
     return runs
 
 
-async def github_snapshot(url: str, index=True) -> Snapshot:
+async def github_snapshot(url: str, index=True, access: str | None = None) -> Snapshot:
     owner, name = parse_github_url(url)
     settings = get_settings()
     headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
-    if settings.github_token:
-        headers["Authorization"] = f"Bearer {settings.github_token}"
+    token = access or (settings.github_token if workspace.get() == "local" else None)
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     repo = f"{owner}/{name}"
     base = f"https://api.github.com/repos/{repo}"
     web = f"https://github.com/{repo}"
@@ -452,15 +472,20 @@ async def github_snapshot(url: str, index=True) -> Snapshot:
         async with (
             asyncio.timeout(35),
             httpx.AsyncClient(
-                timeout=settings.request_timeout_seconds, headers=headers, follow_redirects=False
+                timeout=settings.request_timeout_seconds,
+                headers=headers,
+                follow_redirects=False,
+                trust_env=False,
             ) as client,
         ):
             metadata = await fetch(client, base)
-            if (
+            if not access and (
                 metadata.get("private") is not False
                 or metadata.get("visibility", "public") != "public"
             ):
-                raise SourceError("Only public repositories are supported.", 403)
+                raise SourceError(
+                    "Connect GitHub and select your account to open a private repository.", 403
+                )
             branch = metadata["default_branch"]
             commits = await fetch(client, base + "/commits", params={"sha": branch, "per_page": 1})
             sha = commits[0]["sha"]
@@ -509,6 +534,13 @@ async def github_snapshot(url: str, index=True) -> Snapshot:
                 paths,
                 texts,
                 url=web,
+                authenticated=bool(access),
+                modes={p: blobs[p]["mode"] for p in paths},
+                blocked={
+                    row["path"].casefold()
+                    for row in tree["tree"]
+                    if row.get("mode") in {"120000", "160000"}
+                },
                 metadata=metadata,
                 runs=runs,
                 warnings=warnings,

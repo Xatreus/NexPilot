@@ -3,43 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0e0e13">
-  <title>NexPilot · Engineering workspace</title>
+  <meta name="theme-color" content="#0a0e0d">
+  <title>NexPilot · Engineering agent</title>
   <link rel="icon" href="/static/mark.svg">
   <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/workspace.css">
   <script src="/static/app.js" defer></script>
+  <script src="/static/workspace.js" defer></script>
 </head>
 <body>
   <a href="#main" class="skip">Skip to workspace</a>
   <aside id="rail">
-    <a class="brand" href="#overview"><img src="/static/mark.svg" width="33" height="33" alt=""> NexPilot</a>
-    <button class="switch" data-action="connect" id="switch">Select repository</button>
+    <a class="brand" href="#overview"><img src="/static/mark.svg" width="32" height="32" alt=""> NexPilot</a>
+    <button id="new-task" class="primary" data-action="new" data-icon="plus">New task <kbd>Alt N</kbd></button>
     <nav id="nav" aria-label="Workspace">
       <span>Workspace</span>
-      <a href="#overview" data-icon="grid">Overview</a>
-      <a href="#ask" data-icon="spark">Ask NexPilot</a>
-      <a href="#plan" data-icon="list" aria-label="Engineering planner">Planner</a>
-      <a href="#changes" data-icon="diff">Changes</a>
-      <span>Repository</span>
-      <a href="#files" data-icon="folder">File explorer</a>
-      <a href="#runs" data-icon="flow">CI runs</a>
+      <a href="#jobs" data-icon="list">Tasks</a>
+      <a href="#ask" data-icon="spark">Ask codebase</a>
+      <a href="#plan" data-icon="layers" aria-label="Engineering planner">Planner</a>
       <a href="#activity" data-icon="history">Activity</a>
+      <span>Project</span>
+      <button class="nav switch" data-action="connect" id="switch" data-icon="repo">Connect project</button>
+      <a href="#files" data-icon="folder">Files</a>
+      <a href="#changes" data-icon="diff">Editor</a>
+      <a href="#runs" data-icon="flow">CI runs</a>
     </nav>
     <div class="foot">
       <button class="nav" data-action="settings" data-icon="settings">Settings</button>
-      <div class="device"><span data-icon="terminal"></span><div><b>Local workspace</b><small id="version">NexPilot</small></div></div>
+      <div class="device"><span data-icon="terminal"></span><div><b id="workspace-name">Workspace</b><small id="version">NexPilot</small></div></div>
     </div>
   </aside>
   <button id="shade" aria-label="Close menu" data-action="menu"></button>
   <div id="body">
     <header>
       <button class="icon" data-action="menu" data-icon="panel" aria-label="Toggle sidebar"></button>
-      <span class="breadcrumb">Workspace <span data-icon="right"></span></span><b id="crumb">Overview</b>
+      <span class="breadcrumb">Workspace <span data-icon="right"></span></span><b id="crumb">New task</b>
       <span class="spacer"></span>
       <span id="health">Connecting…</span><span class="divider"></span>
-      <a aria-label="Open API docs" class="docs" href="/docs" target="_blank" rel="noopener" data-icon="book">API docs <span data-icon="out"></span></a>
+      <button class="docs" data-action="settings" data-icon="settings">Settings</button>
     </header>
-    <main id="main" tabindex="-1"><p role="status">Reading the local workspace…</p></main>
+    <main id="main" tabindex="-1"><p role="status">Opening workspace…</p></main>
   </div>
   <dialog id="modal" aria-labelledby="dialog-title"></dialog>
   <div id="toast" role="status"></div>

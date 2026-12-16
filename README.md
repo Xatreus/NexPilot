@@ -1,8 +1,8 @@
 # NexPilot
 
-A local engineering and DevOps assistant for public GitHub projects. Explore a particular commit, ask questions with source references, plan a change, and review the patch before it touches a checkout.
+Give NexPilot a GitHub repository or a project folder, then describe a change. The engineering agent reads source, prepares multi-file edits and checks the result. You decide whether to apply the files, export a patch or open a draft pull request.
 
-![NexPilot overview with a source question, delivery checks and language breakdown](docs/overview.png)
+![NexPilot task composer and project tools](docs/overview.png)
 
 ## Quick start
 
@@ -19,21 +19,21 @@ python -m pip install -e ".[dev]"
 nexpilot serve
 ```
 
-Open [the workspace](http://127.0.0.1:8000) or [the API docs](http://127.0.0.1:8000/docs). NexPilot opens its own source as a working example. No GitHub token, Docker daemon or model key is needed for the dashboard. A wheel installation includes the application and static files. An editable checkout also exposes the project docs, workflow and tests in the example.
+Open [the workspace](http://127.0.0.1:8000) or [the API docs](http://127.0.0.1:8000/docs).
 
-## Try a complete review
+## Run a task
 
-1. Select **How does CI work?**. Expand the cited workflow excerpt and follow its path into the file viewer.
-2. Choose **Open repository** and supply a public URL such as `https://github.com/fastapi/fastapi`. The report maps the default branch at one commit. Its six delivery checks show file presence. Expand a row for paths, recommendations and configuration details.
-3. Open **CI runs** for recent Actions results and failed jobs. Choose **Plan a fix** on a failure, or enter a task in **Planner**. Include constraints, check off steps and download the plan as Markdown.
-4. In **File explorer**, filter paths and select an indexed file. Choose **Edit proposal**, edit the text and preview the diff. You can also request an exact replacement from a configured model.
-5. Download the **Review bundle** to a location outside your target checkout. From the root of a clean, trusted Git checkout matching the inspected revision, run
+1. Click **Connect project**. Enter `owner/repository` or a GitHub URL. For private code, connect your personal token in **Settings** first. To use a folder, select it and review the file list before upload.
+2. For a custom task, add your provider key in **Settings** and enable **AI mode**. Describe an outcome such as “Fix the rounding error in the invoice total and add a regression test.” Select **Run task**. Follow progress or cancel from **Tasks**.
+3. Review the log, changed files and validation results. The agent can request more source at the pinned commit, check exact text matches and retry invalid edits. Static validation covers Python compilation, JSON, TOML, YAML, basic workflow structure and Dockerfile base images. Other text receives patch checks only.
+4. For a folder, **Apply to folder** requires write permission in a compatible browser and the original contents must still match. Reconnect after writing. Alternatively download the patch, then run `git apply --check <patch>` and `git apply <patch>` from a matching checkout.
+5. For GitHub, review and approve the draft PR. NexPilot checks the default branch tip, writes a new tree and commit, creates a `nexpilot/task-…` branch and opens a draft. Use **Refresh CI** to see Actions results for that commit. A failed PR request can leave a branch on GitHub. Inspect that branch before retrying.
 
-```sh
-nexpilot apply ../nexpilot.json
-```
+**Set up CI**, **Containerize** and **Check code** run locally on the server without model requests. CI supports Python and npm projects with a lockfile. Container generation supports conventional Python entry points with requirements.txt or npm projects with a lockfile and start script. Review dependency, runtime and build assumptions before using the files.
 
-The CLI checks the tracked file, digest and diff. It displays the patch again and asks before creating a new `nexpilot/…` branch and changing that file. Inspect the uncommitted result with `git diff`. No commit, push or deployment happens automatically.
+**CI runs** reads the default branch. Send a failure to the agent or confirm a rerun of failed jobs. Check whether a workflow can deploy or consume billable minutes before approving. Grant only the repository permissions needed for each operation as described in [Security](SECURITY.md).
+
+**Ask codebase** cites indexed source. **Planner** exports a checklist or hands a plan to the agent. **Editor** previews a single-file edit and exports a CLI bundle. Save the bundle outside a clean checkout and run `nexpilot apply ../nexpilot.json` at its root. The CLI checks the source digest, displays the diff and asks before writing to a new local branch.
 
 ## Terminal
 
@@ -46,7 +46,7 @@ nexpilot plan "Improve deployment checks" --repo https://github.com/fastapi/fast
 nexpilot history
 ```
 
-Omit the URL from `inspect` or `ask` to use the installed example. Add `--no-index` to a GitHub inspection to skip file contents. An unscoped `plan` uses just the task and constraints. `python -m app.cli` supports the same commands.
+Omit the URL from `inspect` or `ask` to use tracked files in the current Git checkout. Use `--no-index` to inspect GitHub metadata only. An unscoped `plan` uses just the task and constraints.
 
 ## AI mode
 
@@ -61,15 +61,15 @@ Go to **Settings**, choose a provider, enter a key and optionally test the conne
 | Cloudflare Workers AI | `cloudflare` | `@cf/google/gemma-4-26b-a4b-it` | [Daily allowance](https://developers.cloudflare.com/workers-ai/platform/pricing/) |
 | OpenRouter | `openrouter` | `openrouter/free` | [Model routing](https://openrouter.ai/openrouter/free) |
 
-Eligibility, usage limits and permitted uses depend on your account and region. Confirm provider terms before production use. AI mode sends your task and selected evidence to the chosen provider. An edit sends the selected file. A provider failure falls back to local answers and plans. Edits fail closed. NexPilot never sends a failed request to another provider.
+Eligibility, usage limits and permitted uses depend on your account and region. Confirm provider terms before production use. AI mode sends your task and selected evidence to the chosen provider. An agent task can make multiple requests with project paths, CI failure details and selected source files. An editor request sends the selected file. A provider failure falls back to local answers and plans. Agent and editor failures stop with an error. NexPilot never sends a failed request to another provider.
 
 Use `nexpilot ask "How does CI work?" --model --provider groq` or add `--model --provider gemini` to a plan. The CLI must use the same database and encryption key as the dashboard. API requests use `use_model: true` and the optional `provider` identifier. Model edit requests pass an instruction and a provider.
 
-Copy .env.example to .env for server settings. GITHUB_TOKEN is optional for public repository reads. The existing OPENROUTER_API_KEY, OPENROUTER_MODEL and OPENROUTER_BASE_URL settings supply a fallback when no OpenRouter key is saved in Settings. The default database is sqlite:///./data/nexpilot.db. Use an absolute DATABASE_URL when running from different directories.
+Copy .env.example to .env for server settings. GITHUB_TOKEN is optional for operator public repository reads. The existing OPENROUTER_API_KEY, OPENROUTER_MODEL and OPENROUTER_BASE_URL settings supply an operator fallback when no OpenRouter key is saved in Settings. The default database is sqlite:///./data/nexpilot.db. Use an absolute DATABASE_URL when running from different directories.
 
 ## Production deployment
 
-Follow [the deployment guide](DEPLOYMENT.md) for the authenticated, single-owner Docker Compose profile with an HTTPS gateway. The default development server below is local only.
+Use the [HTTPS deployment guide](DEPLOYMENT.md) to set up the administrator and issue a separate workspace key for each user. The development server is for a single trusted device. Project snapshots and jobs are temporary and require a single server process. Run the target project's actual tests before merging.
 
 ## Isolated checks
 
@@ -101,14 +101,25 @@ All paths below start with `/api/v1`. Use JSON for POST requests. Interactive sc
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/health` | Version and configured integrations |
-| GET | `/repositories/example` | Open a local sample |
-| POST | `/repositories/inspect` | Inspect `repository_url`, optionally set `index` to false |
+| GET | `/workspace` | Current workspace and permissions |
+| GET, POST, DELETE | `/members`, `/members/{id}` | Manage individual workspace keys as the operator |
+| POST | `/repositories/folder` | Upload a name and map of relative paths to UTF-8 text |
+| GET, POST, DELETE | `/settings/github` | Check, verify and save, or disconnect a GitHub token |
+| GET, POST, DELETE | `/settings/providers`, `/settings/providers/{id}` | List choices, save or remove keys |
+| POST | `/settings/providers/{id}/test` | Test a candidate or stored provider key |
+| GET, POST | `/jobs` | List recent tasks or start a run with `snapshot_id`, `task`, `tool` and optional `provider` |
+| GET | `/jobs/{id}` | Poll status, events, checks, changes and approval digest |
+| POST | `/jobs/{id}/cancel` | Stop a running task |
+| POST | `/jobs/{id}/publish` | Approve a GitHub draft PR with `confirm` and the reviewed `digest` |
+| GET | `/jobs/{id}/ci` | Load GitHub Actions results for the published commit |
+| POST | `/ci/retry` | Request failed jobs again using `snapshot_id`, `run_id` and `confirm` |
+| POST | `/repositories/inspect` | Inspect `repository_url`, with optional `index` and `authenticated` |
 | GET | `/repositories/{id}` | Reopen a snapshot |
 | GET | `/repositories/{id}/source?path=…` | Read one indexed file |
 | POST | `/ask` | Answer a `question` against a `snapshot_id` |
 | POST | `/plans` | Plan a `task` with optional `context` and either `snapshot_id` or `repository_url` |
 | POST | `/proposals` | Preview a `path` in a snapshot with edited `content` or a model `instruction` |
-| GET, DELETE | `/history` | List or clear the local activity log |
+| GET, DELETE | `/history` | List or clear the workspace activity log |
 
 ## Development
 

@@ -1,8 +1,6 @@
-"""Local workspace and authenticated single-owner production service."""
+"""Local workspace and authenticated multi-user production service."""
 
 import asyncio
-import base64
-import secrets
 import time
 from collections import deque
 from contextlib import asynccontextmanager
@@ -17,9 +15,14 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from app.access import identity
+from app.access import router as access_router
 from app.api import router
 from app.config import Settings, get_settings
-from app.db import Inspection, SessionLocal, engine, init_db
+from app.db import Inspection, SessionLocal, engine, init_db, owner
+from app.integrations import router as github_router
+from app.jobs import maintain, stop_jobs
+from app.jobs import router as job_router
 from app.models import VERSION
 from app.repository import RepositoryInputError, SourceError
 
@@ -29,21 +32,14 @@ STATIC_DIR = Path(__file__).parent / "static"
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    maintenance = asyncio.create_task(maintain())
     try:
         yield
     finally:
+        maintenance.cancel()
+        await asyncio.gather(maintenance, return_exceptions=True)
+        await stop_jobs()
         engine.dispose()
-
-
-def authorized(request: Request, settings: Settings):
-    if not settings.workspace_password:
-        return settings.environment != "production"
-    password = settings.workspace_password.get_secret_value().encode()
-    value = request.headers.get("authorization", "").encode()
-    basic = b"Basic " + base64.b64encode(b"nexpilot:" + password)
-    return secrets.compare_digest(value, basic) or secrets.compare_digest(
-        value, b"Bearer " + password
-    )
 
 
 def within_limit(bucket, limit):
@@ -73,13 +69,16 @@ def create_app(settings: Settings) -> FastAPI:
         docs_url=None if prod else "/docs",
     )
     service.include_router(router)
+    service.include_router(access_router)
+    service.include_router(github_router)
+    service.include_router(job_router)
     service.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     hosts = ["localhost", "127.0.0.1"]
     if prod:
         hosts.append(urlsplit(settings.public_origin).hostname)
     else:
         hosts.append("testserver")
-    calls, expensive, probes, denied = deque(), deque(), deque(), deque()
+    limits, denied = {}, deque()
     workers = asyncio.Semaphore(6)
 
     @service.middleware("http")
@@ -92,7 +91,8 @@ def create_app(settings: Settings) -> FastAPI:
             or str(request.base_url).rstrip("/") != settings.public_origin
         ):
             return error(403, "Use the configured HTTPS origin.")
-        if not authorized(request, settings):
+        account = identity(request, settings)
+        if account is None:
             if not within_limit(denied, 20):
                 return error(429, "Too many sign-in attempts.", **{"Retry-After": "60"})
             return error(
@@ -100,6 +100,9 @@ def create_app(settings: Settings) -> FastAPI:
                 "Authentication required.",
                 **{"WWW-Authenticate": 'Basic realm="NexPilot", charset="UTF-8"'},
             )
+        uid, request.state.username = account
+        request.state.managed = bool(settings.workspace_password)
+        calls, expensive, probes = limits.setdefault(uid, (deque(), deque(), deque()))
         origin = request.headers.get("origin")
         if origin and origin != str(request.base_url).rstrip("/"):
             return error(403, "Use the workspace origin.")
@@ -120,6 +123,8 @@ def create_app(settings: Settings) -> FastAPI:
             ):
                 return error(415, "Send JSON.")
             limit = 4096 if path.startswith("/api/v1/settings/") else 320000
+            if path == "/api/v1/repositories/folder":
+                limit = 2_000_000
             if request.headers.get("transfer-encoding") or (
                 request.method != "DELETE" and "content-length" not in request.headers
             ):
@@ -136,11 +141,15 @@ def create_app(settings: Settings) -> FastAPI:
                 return error(408, "Request timed out.")
         if workers.locked() and request.method == "POST":
             return error(503, "Workspace busy.", **{"Retry-After": "5"})
-        if request.method == "POST":
-            async with workers:
+        marker = owner.set(uid)
+        try:
+            if request.method == "POST":
+                async with workers:
+                    response = await call_next(request)
+            else:
                 response = await call_next(request)
-        else:
-            response = await call_next(request)
+        finally:
+            owner.reset(marker)
         if path == "/" or path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Content-Security-Policy"] = (

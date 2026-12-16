@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, SecretStr
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.db import Credential, SessionLocal, init_db
+from app.db import Credential, SessionLocal, init_db, owner, scoped
 from app.models import ProviderId
 from app.repository import SECRET, SourceError
 
@@ -102,16 +102,27 @@ def validate_key(name: ProviderId, details: KeyInput):
 def provider_info() -> list[ProviderInfo]:
     settings = get_settings()
     with SessionLocal() as session:
-        saved = set(session.scalars(select(Credential.provider)))
+        saved = set(
+            session.scalars(
+                select(Credential.provider).where(
+                    Credential.provider.in_([scoped(name) for name in PROVIDERS])
+                )
+            )
+        )
     result = []
     for name, spec in PROVIDERS.items():
-        env = name == "openrouter" and bool(settings.openrouter_api_key) and name not in saved
+        env = (
+            owner.get() == "local"
+            and name == "openrouter"
+            and bool(settings.openrouter_api_key)
+            and scoped(name) not in saved
+        )
         result.append(
             ProviderInfo(
                 id=name,
                 name=spec.label,
                 model=settings.openrouter_model if env else spec.model,
-                source="saved" if name in saved else "environment" if env else "none",
+                source="saved" if scoped(name) in saved else "environment" if env else "none",
                 needs_account=name == "cloudflare",
             )
         )
@@ -122,20 +133,20 @@ def save_key(name: ProviderId, details: KeyInput):
     validate_key(name, details)
     payload = json.dumps(
         {
-            "provider": name,
+            "provider": scoped(name),
             "api_key": details.api_key.get_secret_value(),
             "account_id": details.account_id,
         }
     ).encode()
     encrypted = _cipher(create=True).encrypt(payload)
     with SessionLocal() as session:
-        session.merge(Credential(provider=name, ciphertext=encrypted))
+        session.merge(Credential(provider=scoped(name), ciphertext=encrypted))
         session.commit()
 
 
 def remove_key(name: ProviderId):
     with SessionLocal() as session:
-        item = session.get(Credential, name)
+        item = session.get(Credential, scoped(name))
         if item:
             session.delete(item)
             session.commit()
@@ -145,17 +156,17 @@ def _credential(name: ProviderId):
     # CLI invocations may run without a server lifespan.
     init_db()
     with SessionLocal() as session:
-        record = session.get(Credential, name)
+        record = session.get(Credential, scoped(name))
     if not record:
         settings = get_settings()
-        if name == "openrouter" and settings.openrouter_api_key:
+        if owner.get() == "local" and name == "openrouter" and settings.openrouter_api_key:
             return Provider(
                 "OpenRouter", settings.openrouter_base_url, settings.openrouter_model
             ), KeyInput(api_key=settings.openrouter_api_key)
         raise SourceError("Add a key in Settings before using AI mode.", 422)
     try:
         data = json.loads(_cipher().decrypt(record.ciphertext))
-        if data.pop("provider") != name:
+        if data.pop("provider") != scoped(name):
             raise InvalidToken
         details = KeyInput.model_validate(data)
         validate_key(name, details)

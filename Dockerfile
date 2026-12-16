@@ -2,9 +2,7 @@ FROM python:3.12-slim-bookworm
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 COPY app ./app
-COPY README.md ROADMAP.md ARCHITECTURE.md SECURITY.md requirements.txt Dockerfile pyproject.toml ./
-COPY tests/*.py ./tests/
-COPY .github/workflows/ci.yml ./.github/workflows/
+COPY README.md pyproject.toml ./
 RUN python -m pip install . && useradd --create-home --uid 10001 appuser \
     && mkdir -p /app/data && chown appuser:appuser /app/data
 USER appuser

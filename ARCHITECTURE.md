@@ -1,33 +1,25 @@
-# NexPilot architecture
+# Architecture
 
-The dashboard and Typer CLI share Python services. FastAPI exposes repository operations, model requests, proposal previews, encrypted credential management and activity. Only separate terminal commands modify a checkout or invoke Docker.
+NexPilot runs as one FastAPI process serving the browser, HTTP API and task queue. SQLAlchemy stores activity, invitation digests and encrypted credentials. The browser starts with no project. There is no HTTP route that enumerates the server checkout.
 
-The browser can submit a new provider key, replace it or remove it. Reads return provider metadata only. Stored keys use Fernet with a separate encryption key. The server maps a fixed provider ID to a model and destination. Connection tests use an isolated prompt. Production uses one authenticated owner and a trusted reverse proxy. See [Deployment](DEPLOYMENT.md).
+## Workspaces
 
-## Repository snapshots
+`app/main.py` checks the request origin, host, body size and rate limits. `app/access.py` resolves the operator or a member's password and binds an internal workspace ID to the request. This context also follows asynchronous task execution. Reads of snapshots and tasks check the owner. Database queries scope activity and keys to that workspace. Decryption verifies the embedded credential ID. Environment credentials belong to the operator.
 
-1. The inspector accepts public HTTPS GitHub repository roots. It requests metadata, checks visibility and resolves the default branch to a commit. Redirects are disabled.
-2. The recursive tree supplies at most 25,000 regular file paths within a 12 MB response cap. The file explorer shows up to 80 paths per category. Missing checks become unknown when a tree is truncated.
-3. The selection algorithm reserves a slot per category, then prioritizes READMEs, runbooks, workflows, manifests and application entry points. At most 18 eligible GitHub files of up to 48 KiB each are fetched at the resolved SHA, with four downloads in flight. The inspector has a 35-second total deadline.
-4. A separate branch query retrieves up to eight Actions runs, including job and step information for up to two failures. Branch activity can advance after the inspected commit. Run links and commit IDs identify each observation.
-5. The process keeps up to 12 snapshots. A snapshot becomes inaccessible after 30 minutes or eviction. Restarting the server clears the cache. Expired entries can remain in memory until lookup, eviction or shutdown. The local example comes from fixed paths in this distribution and uses a content fingerprint.
+## Project input
 
-## Answers and plans
+- A GitHub inspection pins the default branch to a commit, retrieves a bounded tree and reads up to 18 small files. The agent can fetch further eligible text from that same commit up to 48 indexed files. Public reads use GitHub's API. Private reads require the user's connection.
+- Folder upload includes up to 150 selected text files, 48 KiB each and a total JSON body under 2 MB. A digest of paths and contents identifies the upload. The browser holds any local file handle. The server receives no filesystem access.
+- The terminal works with tracked files in the current Git checkout. Git and Docker operations are local CLI features.
 
-The local engine recognizes declarations such as API routes, workflow commands and Docker instructions. For other questions it searches overlapping 14-line passages with a stride of 10 lines. Ranking combines word rarity, engineering synonyms, path terms and declaration matches. Citations contain an excerpt, line range and a commit link when available.
+## Agent and validation
 
-The optional provider receives bounded evidence with numbered source IDs. NexPilot validates returned IDs, maps them to the original excerpts and falls back when a response is invalid. A valid citation cannot prove the model's interpretation. Local planning selects task-specific engineering decisions and verification steps, then incorporates paths, user constraints and CI failures. A model plan must contain implementation and test steps.
+`POST /api/v1/jobs` returns a task ID. `app/jobs.py` accepts a model task or a built-in tool. The model sees a bounded project catalog, CI failure context and selected sources. Its structured responses request reads or propose exact replacements and new files. The server validates the paths, originals, resulting contents, syntax where supported and unified patches. Validation errors return to the same provider for repair. Runs stop after six model requests or 140 seconds. Each change set covers at most six files and 160 KB. A failed task cannot publish changes.
 
-## Changes and checks
+The browser polls for progress. Local changes require explicit approval and a fresh content hash check before each write. Writes span individual files, so an interruption may leave a partial result. A GitHub approval includes a digest of the reviewed patch and revision. `app/integrations.py` checks the base, creates a tree, commit and fresh branch, verifies the branch head and requests a draft PR. Workflow status is queried by commit. CI retries require separate confirmation and a fresh run check.
 
-The editor supplies the proposed file or requests one unique exact replacement. Python generates a unified diff and a review bundle containing the original digest. The CLI recomputes the diff from the checked-out file and asks for approval. The file is replaced on a fresh branch. The user owns subsequent staging and publication.
+## Retention and scaling
 
-The check runner accepts only test and lint. It packages eligible tracked text in a tar stream, capped at 500 files and approximately 8 MB. A non-root Docker process runs with a read-only root, temporary workspaces, no network or host mounts, dropped capabilities, one CPU, 512 MiB memory, a 64-process limit and a 65-second timeout. Check output is limited to 32 KiB. Activity records the exit code and up to 400 trailing characters.
+In-memory snapshots and runs are available for up to 30 minutes. Cache pressure can evict them sooner. The caches hold six snapshots and 18 runs per workspace, with global limits of 64 snapshots and 128 runs. Source and pending changes are excluded from the activity table. The browser uses session storage for the current snapshot ID, checklist, selected provider ID and last task ID.
 
-## Persistence and recovery
-
-SQLAlchemy stores event type, subject and time in the existing inspections table. The browser retains the current repository and most recent checklist in session storage. It does not persist file bodies in that checklist. The CLI uses the same database when launched with the same database URL.
-
-### Incident recovery
-
-If GitHub rejects requests, check the URL and rate limit. Retry with an optional read-only token or switch to the local example. For expired snapshots, download any pending edits before reloading. If the provider fails, disable model mode and inspect the cited excerpts. If a check fails, compare the included files and dependencies with the full CI environment. An approved edit remains uncommitted so you can review the diff and preserve any work before switching branches.
+A restart discards the caches and stops local background work. Use one process per deployment. Multiple replicas would require shared snapshot storage, distributed admission control, a durable job queue and coordination for publication.

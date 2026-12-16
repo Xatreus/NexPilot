@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, model_validator
 
-VERSION = "0.6.0"
+VERSION = "1.0.0"
 ProviderId = Literal["gemini", "groq", "zai", "nvidia", "cloudflare", "openrouter"]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 SnapshotId = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
@@ -67,6 +67,7 @@ class EngineeringPlan(BaseModel):
 
 class RepositoryInspectRequest(BaseModel):
     repository_url: HttpUrl
+    authenticated: bool = False
     index: bool = True
 
 
@@ -90,6 +91,8 @@ class WorkflowRun(BaseModel):
 
 class RepositoryReport(BaseModel):
     snapshot_id: str
+    private: bool = False
+    authenticated: bool = False
     repository: str
     url: str | None
     description: str | None = None
