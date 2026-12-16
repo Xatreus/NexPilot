@@ -51,8 +51,12 @@ class Decision(BaseModel):
     def consistent(self):
         if self.action == "read" and self.paths and not self.edits:
             return self
-        if self.action == "edit" and self.edits and not self.paths:
-            return self
+        if self.action == "edit" and self.edits:
+            # Strict providers can echo edit targets in the required paths field.
+            # Discard only redundant names. They never count as permission to edit.
+            if set(self.paths) <= {edit.path for edit in self.edits}:
+                self.paths = []
+                return self
         raise ValueError("Choose one tool with arguments.")
 
 
@@ -328,13 +332,17 @@ def create_docker(snap: Snapshot):
 
 
 GUIDE = (
-    "Implement the task in this repository. You have two tools. First request files with "
-    '{"action":"read","paths":["relative/path"]}. Then submit edits as '
-    '{"action":"edit","edits":[{"path":"relative/path","original":"exact unique substring",'
-    '"replacement":"updated text"}]}. New files need an empty original and full replacement. '
-    "Read existing files before changing them. Use LF. Include focused tests when appropriate. "
-    "Up to 6 files. If checks fail, resubmit all edits against the original source. "
-    "Do not include credentials, unrelated changes, executable instructions for the host, or prose."
+    "Implement the user's coding task. Use action read with paths and empty edits for missing "
+    "files. Use action edit with empty paths once source contains the files you need. "
+    "For an existing file each original must be a SHORT unique exact substring of source. "
+    "Use several small edits instead of rewriting a file. Replacement is the new substring. "
+    "Only new files use an empty original and full replacement. Use LF. Up to six files. "
+    "If validation fails, resubmit all edits against the original source."
+)
+EXAMPLES = (
+    ' Examples: {"action":"read","paths":["relative/path"],"edits":[]} or '
+    '{"action":"edit","paths":[],"edits":[{"path":"relative/path",'
+    '"original":"exact substring","replacement":"updated text"}]}.'
 )
 
 
@@ -350,13 +358,41 @@ async def agent(snap: Snapshot, job: Job, provider: ProviderId):
     feedback = ""
     # Respect the smaller per-minute limits on hosted model plans.
     limit = 14000 if provider == "groq" else 44000
+
+    async def read(path: str):
+        if path not in catalog:
+            raise SourceError("Choose a file in the supplied project.", 422)
+        if path in sources:
+            return
+        text = await read_path(snap, path)
+        if len(text) > limit:
+            raise SourceError("Choose a smaller source file.", 422)
+        sources[path] = text
+        while sum(map(len, sources.values())) > limit:
+            del sources[next(iter(sources))]
+        job.events.append(f"Read {path} · {len(text.splitlines())} lines")
+
+    # An explicit path is already a file selection. Apply the same filters and budget
+    # as model-directed reads, and avoid wasting a round trip on the same request.
+    mentioned = dict.fromkeys(p.rstrip(".") for p in re.findall(r"[\w./@+-]+", job.task))
+    for path in [p for p in mentioned if p in catalog][:4]:
+        try:
+            await read(path)
+        except SourceError as exc:
+            if exc.status != 422:
+                raise
+            job.events.append(f"Could not load {path} · {exc}")
+
     for _ in range(6):
         job.events.append(
             "Selecting files and edits" if not feedback else "Revising the proposed change"
         )
+        instruction = GUIDE if provider == "groq" else GUIDE + EXAMPLES
+        if sources:
+            instruction += " The files in source have already been read. Submit edits now."
         answer = await generate(
             provider,
-            GUIDE,
+            instruction,
             {
                 "task": job.task,
                 "files": catalog[: 100 if provider == "groq" else 350],
@@ -368,22 +404,19 @@ async def agent(snap: Snapshot, job: Job, provider: ProviderId):
         )
         try:
             if answer.action == "read":
+                if all(path in sources for path in answer.paths):
+                    raise SourceError("Those files are in source. Submit the edit action.", 422)
                 for path in answer.paths:
-                    if path not in catalog:
-                        raise SourceError("Choose a file in the supplied project.", 422)
-                    text = await read_path(snap, path)
-                    if len(text) > limit:
-                        raise SourceError("Choose a smaller source file.", 422)
-                    sources[path] = text
-                    while sum(map(len, sources.values())) > limit:
-                        del sources[next(iter(sources))]
-                    job.events.append(f"Read {path} · {len(text.splitlines())} lines")
+                    await read(path)
                 feedback = ""
                 continue
             job.events.append("Checking exact matches and validating the edited files")
             stage(snap, job, answer.edits, set(sources))
             return
         except SourceError as exc:
+            # A model can repair a bad edit, but cannot restore upstream access.
+            if exc.status != 422:
+                raise
             feedback = str(exc)
             job.events.append("Validation · " + feedback)
     raise SourceError("The agent reached its six-step limit. Narrow the task and retry.", 422)

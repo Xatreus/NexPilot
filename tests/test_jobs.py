@@ -38,11 +38,11 @@ def client():
         yield session
 
 
-def run(client, key, tool="verify", **extra):
+def run(client, key, tool="verify", prompt="Fix the total calculation", **extra):
     response = client.post(
         JOBS,
         json={
-            "task": "Fix the total calculation",
+            "task": prompt,
             "snapshot_id": key,
             "tool": tool,
             "provider": "groq" if tool == "agent" else None,
@@ -116,12 +116,26 @@ def test_model_reads_repairs_and_adds_regression_test(client, monkeypatch):
     def respond(request):
         assert request.url.host == "api.groq.com"
         assert request.headers["authorization"] == "Bearer " + keyval
-        trace.append(json.loads(json.loads(request.content)["messages"][1]["content"]))
+        payload = json.loads(request.content)
+        response_format = payload["response_format"]
+        assert response_format["type"] == "json_schema"
+        assert response_format["json_schema"]["strict"]
+        schema = response_format["json_schema"]["schema"]
+        assert schema["additionalProperties"] is False
+        assert set(schema["required"]) == {"action", "paths", "edits"}
+        update = schema["properties"]["edits"]["items"]
+        assert update["additionalProperties"] is False
+        assert set(update["required"]) == {"path", "original", "replacement"}
+        trace.append(json.loads(payload["messages"][1]["content"]))
         edit = {"path": "main.py", "original": "return a-b", "replacement": "return a+b"}
-        if len(trace) == 1:
-            decision = {"action": "read", "paths": ["main.py"]}
-        elif len(trace) == 2:
-            decision = {"action": "edit", "edits": [dict(edit, replacement="return a+(")]}
+        if len(trace) <= 2:
+            decision = {"action": "read", "paths": ["main.py"], "edits": []}
+        elif len(trace) == 3:
+            decision = {
+                "action": "edit",
+                "paths": [],
+                "edits": [dict(edit, replacement="return a+(")],
+            }
         else:
             decision = {
                 "action": "edit",
@@ -145,7 +159,9 @@ def test_model_reads_repairs_and_adds_regression_test(client, monkeypatch):
     key = client.post(FOLDER, json=PROJECT).json()["snapshot_id"]
     job = run(client, key, "agent")
     assert job["status"] == "review", job["events"]
-    assert len(trace) == 3
+    assert len(trace) == 4
+    assert "Submit the edit action" in trace[2]["validation"]
+    assert sum(item.startswith("Read main.py") for item in job["events"]) == 1
     assert not trace[0]["source"] and "unsafe.py" not in trace[0]["files"]
     assert trace[1]["source"] == {"main.py": PROJECT["files"]["main.py"]}
     assert "Invalid syntax" in trace[-1]["validation"]
@@ -271,7 +287,8 @@ def test_github_writes_need_review_and_stable_base(client, monkeypatch):
 
 def test_operator_and_two_independent_users():
     admin = secrets.token_urlsafe(32)
-    with TestClient(create_app(Settings(workspace_password=admin))) as client:
+    settings = Settings(workspace_password=admin, admin_default_provider="groq")
+    with TestClient(create_app(settings)) as client:
         people = V + "/members"
 
         def create(name):
@@ -280,6 +297,10 @@ def test_operator_and_two_independent_users():
         a, b = create("Alex"), create("Sam")
         alice = {"headers": {"Authorization": "Bearer " + a["key"]}}
         sam = {"auth": ("nexpilot", b["key"])}
+        profile = V + "/workspace"
+        operator = client.get(profile, auth=("nexpilot", admin)).json()
+        assert operator["default_provider"] == "groq"
+        assert client.get(profile, **alice).json()["default_provider"] is None
         assert client.get(people, **alice).status_code == 403
         assert client.get(people, **sam).status_code == 403
         key = client.post(FOLDER, json=PROJECT, **alice).json()["snapshot_id"]
@@ -379,3 +400,60 @@ def test_private_access_is_explicit_and_pinned(client, monkeypatch):
     assert report["private"] and report["authenticated"] and report["revision"] == sha
     assert report["indexed_files"] == ["src.py"]
     assert keyval not in json.dumps(report)
+
+
+def test_edit_paths_are_not_read_permissions(client):
+    from pydantic import ValidationError
+
+    from app.jobs import Decision, stage
+    from app.repository import SourceError, snapshot
+
+    snap = snapshot(client.post(FOLDER, json=PROJECT).json()["snapshot_id"])
+    edit = {"path": "main.py", "original": "a-b", "replacement": "a+b"}
+    decision = Decision(action="edit", paths=["main.py"], edits=[edit])
+    assert decision.paths == []
+    with pytest.raises(SourceError, match="Read the full file"):
+        stage(snap, None, decision.edits, set())
+    with pytest.raises(ValidationError):
+        Decision(action="edit", paths=["other.py"], edits=[edit])
+
+
+def test_named_files_are_available_on_first_model_call(client, monkeypatch):
+    calls = []
+
+    def respond(request):
+        payload = json.loads(request.content)
+        calls.append(json.loads(payload["messages"][1]["content"]))
+        result = {
+            "action": "edit",
+            "paths": ["main.py"],
+            "edits": [{"path": "main.py", "original": "a-b", "replacement": "a+b"}],
+        }
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(result)}}]})
+
+    network(monkeypatch, respond)
+    client.post(V + "/settings/providers/groq", json={"api_key": secrets.token_urlsafe(32)})
+    key = client.post(FOLDER, json=PROJECT).json()["snapshot_id"]
+    job = run(client, key, "agent", prompt="Fix the total in main.py. Ignore .env and unsafe.py")
+    assert job["status"] == "review"
+    assert len(calls) == 1
+    assert calls[0]["source"] == {"main.py": PROJECT["files"]["main.py"]}
+
+
+@pytest.mark.parametrize("prompt", ["Check main.py", "Check the source"])
+def test_github_limit_stops_before_spending_more_model_calls(client, monkeypatch, prompt):
+    from unittest.mock import AsyncMock
+
+    from app import jobs
+    from app.repository import SourceError
+
+    load = AsyncMock(side_effect=SourceError("GitHub rate limit reached.", 429))
+    model = AsyncMock(return_value=jobs.Decision(action="read", paths=["main.py"]))
+    monkeypatch.setattr(jobs, "read_path", load)
+    monkeypatch.setattr(jobs, "generate", model)
+    key = client.post(FOLDER, json=PROJECT).json()["snapshot_id"]
+    job = run(client, key, "agent", prompt=prompt)
+    assert job["status"] == "failed"
+    assert job["events"][-1] == "GitHub rate limit reached."
+    assert model.await_count == (0 if "main.py" in prompt else 1)
+    assert load.await_count == 1

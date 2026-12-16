@@ -251,8 +251,8 @@ function displayRepo(r) {
 function selectMode(provider) {
   state.provider = provider || "";
   state.useModel = Boolean(provider);
-  if (provider) tabStore.setItem("ai-provider", provider);
-  else tabStore.removeItem("ai-provider");
+  // Keep an explicit local-mode choice across reloads, even with an admin default.
+  tabStore.setItem("ai-provider", state.provider);
   render();
 }
 

@@ -16,6 +16,7 @@ services:
       WORKSPACE_PASSWORD: ${WORKSPACE_PASSWORD:?Set an independent random password}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set the Fernet encryption key}
       FORWARDED_ALLOW_IPS: "172.29.76.3"
+      ADMIN_DEFAULT_PROVIDER: ${ADMIN_DEFAULT_PROVIDER:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     networks: [private]
     volumes:

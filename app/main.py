@@ -99,6 +99,9 @@ def create_app(settings: Settings) -> FastAPI:
             )
         uid, request.state.username = account
         request.state.managed = bool(settings.workspace_password)
+        request.state.default_provider = (
+            settings.admin_default_provider if request.state.managed and uid == "local" else None
+        )
         calls, expensive, probes = limits.setdefault(uid, (deque(), deque(), deque()))
         origin = request.headers.get("origin")
         if origin and origin != str(request.base_url).rstrip("/"):

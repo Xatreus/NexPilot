@@ -71,7 +71,7 @@ Copy .env.example to .env for server settings. GITHUB_TOKEN is optional for oper
 
 ## Production deployment
 
-Use the [HTTPS deployment guide](DEPLOYMENT.md) to set up the administrator and issue a separate workspace key for each user. The development server is for a single trusted device. Project snapshots and jobs are temporary and require a single server process. Run the target project's actual tests before merging.
+Use the [HTTPS deployment guide](DEPLOYMENT.md) to set up the administrator and issue a separate workspace key for each user. For a [private installation on one computer](DEPLOYMENT.md#private-installation-on-one-computer), include the loopback-only Compose override. The development server is for a single trusted device. Project snapshots and jobs are temporary and require a single server process. Run the target project's actual tests before merging.
 
 ## Isolated checks
 

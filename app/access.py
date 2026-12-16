@@ -65,6 +65,7 @@ def current(request: Request):
         "name": request.state.username,
         "operator": owner.get() == "local",
         "managed": request.state.managed,
+        "default_provider": request.state.default_provider,
     }
 
 

@@ -8,11 +8,14 @@ from cryptography.fernet import Fernet
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.models import ProviderId
+
 
 class Settings(BaseSettings):
     app_name: str = "NexPilot"
     environment: Literal["development", "production"] = "development"
     public_origin: str | None = None
+    admin_default_provider: ProviderId | None = None
     workspace_password: SecretStr | None = None
     encryption_key: SecretStr | None = None
     database_url: str = "sqlite:///./data/nexpilot.db"

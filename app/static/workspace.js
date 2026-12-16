@@ -549,7 +549,7 @@ async function boot() {
       state.github = false;
       toast("Reconnect your GitHub account in Settings.");
     }
-    const active = tabStore.getItem("ai-provider");
+    const active = tabStore.getItem("ai-provider") ?? state.profile.default_provider;
     if (active && (await api("settings/providers")).some(p => p.id === active && p.source !== "none")) {
       state.provider = active;
       state.useModel = true;

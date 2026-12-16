@@ -189,3 +189,24 @@ def test_local_key_survives_restart_and_tamper_fails(monkeypatch, tmp_path):
             ROOT + "/groq/test", content="null", headers={"content-type": "application/json"}
         )
         assert response.status_code == 503 and key not in response.text
+
+
+def test_groq_schema_uses_only_model_generated_fields():
+    from app.models import EngineeringPlan
+    from app.providers import Verification, groq_response_format
+
+    plan = groq_response_format(EngineeringPlan)["json_schema"]["schema"]
+    assert set(plan["required"]) == {
+        "title",
+        "summary",
+        "assumptions",
+        "steps",
+        "risks",
+        "acceptance_criteria",
+    }
+    step = plan["properties"]["steps"]["items"]
+    assert set(step["required"]) == {"category", "title", "details"}
+    assert "test" in step["properties"]["category"]["enum"]
+    assert step["additionalProperties"] is False
+    probe = groq_response_format(Verification)["json_schema"]["schema"]
+    assert probe["properties"]["status"]["enum"] == ["ok"]
