@@ -22,9 +22,9 @@ const presets = {
 };
 const repositoryName = r => r.url ? r.repository.split("/").pop() : r.repository;
 const promptPage = () => `<div class="launch">
-  ${$("#nex-art").innerHTML}
-  <h1>What should we <em>ship?</em></h1>
-  <p>${state.repo?"Describe a change or choose a task for your project.":"Connect a project and give your engineering agent a task."}</p>
+  <div class="signal" aria-hidden="true"><canvas id="wave"></canvas></div>
+  <h1>What should we <em>build?</em></h1>
+  <p>${state.repo?"Describe a change or choose a task for your project.":"Connect a project to edit code, write tests or fix CI."}</p>
   <form id="task-run" class="taskbox">
     <textarea rows="3" required maxlength="2400" minlength="3" name="prompt" aria-label="Task for NexPilot" placeholder="Describe a feature, fix a bug, or automate your CI…" ${state.tool!=="agent"?"readonly":""}>${esc(state.prompt)}</textarea>
     <div class="toolbar">
@@ -174,7 +174,9 @@ async function showJobs(compact) {
     const jobs = await api("jobs");
     if (!el.isConnected) return;
     if (!jobs.length) {
-      if (!compact) el.innerHTML = `<p>Your task history is empty.</p>${btn("new","New task","plus","primary")}`;
+      el.innerHTML = compact ? "" : emptyList("list", "No tasks yet",
+        "Start a task to review its progress, checks and file changes here.",
+        '<a class="btn" href="#plan">Start with a plan</a>');
       return;
     }
     el.innerHTML = (compact ? '<h3>Recent tasks</h3>' : '') + jobs.slice(0, compact ? 3 : 18).map(j => `<button class="job-row" data-action="job" data-value="${j.id}">
@@ -183,21 +185,21 @@ async function showJobs(compact) {
     if (jobs.some(j => ["running", "publishing"].includes(j.status))) poller = setTimeout(() => showJobs(
       compact), 2200);
   } catch (e) {
-    el.innerHTML = warn(e.message);
+    el.innerHTML = warn(e.message) + btn("reload-page", "Retry", "refresh");
   }
 }
 
 function selectJob(id) {
   state.runId = id;
   state.job = null;
-  sessionStorage.setItem("run-id", id);
+  tabStore.setItem("run-id", id);
   go("run");
 }
 
 async function loadJob() {
-  const id = state.runId || sessionStorage.getItem("run-id");
+  const id = state.runId || tabStore.getItem("run-id");
   const el = $("#task-detail");
-  if (!id) return go("jobs");
+  if (!id || !/^[a-f0-9]{32}$/.test(id)) return go("jobs");
   try {
     const j = await api("jobs/" + id);
     if (!el?.isConnected) return;
@@ -258,6 +260,18 @@ async function startTask() {
   selectJob(job.id);
 }
 
+function clearProject() {
+  requestId++;
+  tabStore.removeItem("source");
+  tabStore.removeItem("checklist");
+  state.repo = state.folder = state.original = state.draft = state.proposal = null;
+  state.plan = state.answer = null;
+  state.task = state.question = state.context = state.instruction = "";
+  state.done.clear();
+  state.path = state.prompt = "";
+  state.tool = "agent";
+}
+
 async function writeToFolder(j) {
   const folder = state.folder;
   if (!folder || j.remote || j.status !== "review" || j.snapshot_id !== state.repo?.snapshot_id)
@@ -312,10 +326,7 @@ async function writeToFolder(j) {
       written.push(c.path);
     }
     if (state.repo?.snapshot_id === j.snapshot_id) {
-      state.folder = null;
-      state.repo = null;
-      sessionStorage.removeItem("source");
-      sessionStorage.removeItem("checklist");
+      clearProject();
       $("#switch").innerHTML = icon("repo") + "<strong>Connect project</strong>" + icon("arrows");
     }
     const message = "Applied to the folder. Reconnect to read the updated files.";
@@ -331,47 +342,89 @@ async function writeToFolder(j) {
   }
 }
 
-function emptyProject(page) {
-  return `<section class="needs-project">${$("#nex-art").innerHTML}
-    <h1>Connect a project</h1><p>Choose a GitHub repository or a folder to use ${esc(labels[page])}.</p>
-    ${btn("connect","Connect project","plus","primary")}</section>`;
+const mobileRail = matchMedia("(max-width: 800px)");
+
+function updateRail() {
+  const visible = mobileRail.matches ? document.body.classList.contains("menu") :
+    !document.body.classList.contains("collapsed");
+  $("header [data-action=menu]").setAttribute("aria-expanded", String(visible));
+  $("#body").inert = $("#nex-assistant").inert = mobileRail.matches && visible;
 }
 
+mobileRail.addEventListener("change", () => {
+  document.body.classList.remove("menu");
+  updateRail();
+});
+
+function emptyList(symbol, heading, explanation, action) {
+  return `<div class="blank">${icon(symbol)}<h2>${esc(heading)}</h2>
+    <p>${esc(explanation)}</p>${action}</div>`;
+}
+
+function emptyProject(page) {
+  const [symbol, message] = {
+    files: ["folder", "Search project paths and inspect indexed source files."],
+    changes: ["diff", "Edit a file and review its patch before saving changes."],
+    runs: ["flow", "Connect a GitHub repository to inspect workflows and retry failed jobs."],
+    project: ["repo", "See the project’s languages, entry points and delivery checks."]
+  }[page];
+  return title(labels[page], message) +
+    `<section class="card">${emptyList(symbol,"No project connected",
+      page==="runs"?"Use a repository with GitHub Actions enabled.":"Choose a GitHub repository or a local folder.",
+      btn("connect","Connect project","plus","primary"))}</section>`;
+}
+
+function pageContent(page, r) {
+  switch (page) {
+    case "overview": return promptPage();
+    case "jobs":
+      return title("Tasks", "Track runs and review changes for up to 30 minutes.",
+        btn("new","New task","plus","primary")) +
+        '<section id="job-list" class="card" aria-live="polite">Loading tasks…</section>';
+    case "run": return '<div id="task-detail">Reading task…</div>';
+    case "activity":
+      return title("Activity", "Recent project events, questions and plans.",
+        btn("clear","Clear activity","history")) +
+        '<section id="events" class="card" aria-live="polite">Loading activity…</section>';
+    case "ask": return answers();
+    case "plan": return planner();
+  }
+  if (!r) return emptyProject(page);
+  if (page === "project") {
+    return title(repositoryName(r), (r.default_branch || "Folder") + " · " + r.revision.slice(0, 8),
+      btn(r.url ? "refresh" : "connect", r.url ? "Refresh" : "Reconnect", "refresh")) +
+      r.limitations.map(warn).join("") + `<div class="columns">${checks(r)}${breakdown(r)}</div>`;
+  }
+  return ({files, runs, changes})[page](r);
+}
+
+let stopWave;
 function render() {
   clearTimeout(poller);
+  stopWave?.();
+  stopWave = null;
   const hash = location.hash.slice(1);
   const page = state.page = Object.hasOwn(labels, hash) ? hash : "overview";
-  const r = state.repo;
   document.body.classList.remove("menu");
-  document.querySelectorAll("nav a").forEach(a => a.setAttribute("aria-current",
-    a.hash === "#" + (page === "run" ? "jobs" : page) ? "page" : "false"));
+  updateRail();
+  for (const a of document.querySelectorAll("nav a")) {
+    if (a.hash === "#" + (page === "run" ? "jobs" : page)) a.setAttribute("aria-current","page");
+    else a.removeAttribute("aria-current");
+  }
   $("#crumb").textContent = labels[page];
-  $("#switch").innerHTML = icon("repo") + "<strong>" + esc(r ? repositoryName(r) : "Connect project") +
-    "</strong>" + icon("arrows");
+  $("#switch").innerHTML = icon("repo") + "<strong>" +
+    esc(state.repo ? repositoryName(state.repo) : "Connect project") + "</strong>" + icon("arrows");
   document.title = labels[page] + " · NexPilot";
   main.classList.toggle("home", page === "overview");
-  main.innerHTML = page === "overview" ? promptPage() :
-    page === "jobs" ? title("Tasks", "Recent runs in this workspace. Reviewable for 30 minutes.", btn("new",
-      "New task", "plus")) + '<section id="job-list" class="card">Loading tasks…</section>' :
-    page === "run" ? '<div id="task-detail">Reading task…</div>' :
-    page === "activity" ? title("Activity", "Recent events in your workspace.", btn("clear", "Clear activity",
-      "history")) + '<section id="events" class="card">Loading…</section>' :
-    !r ? emptyProject(page) : ({
-      ask: answers,
-      plan: planner,
-      files,
-      runs,
-      changes,
-      project: () => title(repositoryName(r), (r.default_branch || "Folder") + " · " + r.revision.slice(0, 8),
-          btn(r.url ? "refresh" : "connect", r.url ? "Refresh" : "Reconnect", "refresh")) +
-        r.limitations.map(warn).join("") + `<div class="columns">${checks(r)}${breakdown(r)}</div>`
-    })[page](r);
+  main.dataset.page = page;
+  main.innerHTML = pageContent(page, state.repo);
   document.querySelectorAll("[data-size]").forEach(el => el.style.flex = el.dataset.size);
   if (page === "changes" && $("#code") && state.draft === null) loadDraft();
   if (page === "activity") historyPage();
   if (page === "jobs" || page === "overview") showJobs(page === "overview");
   if (page === "run") loadJob();
   window.scrollTo(0, 0);
+  if (page === "overview" && typeof startWave === "function") stopWave = startWave($("#wave"));
 }
 
 function newTask(task = "", tool = "agent") {
@@ -413,9 +466,7 @@ async function actionFor(action, value, el) {
       return;
     case "detach":
       if (!mayDiscard()) return;
-      sessionStorage.removeItem("source");
-      sessionStorage.removeItem("checklist");
-      state.repo = state.folder = state.original = state.draft = state.proposal = null;
+      clearProject();
       modal.close();
       return newTask();
     case "cancel-job":
@@ -484,9 +535,9 @@ async function boot() {
   try {
     state.profile = await api("workspace");
     $("#workspace-name").textContent = state.profile.name;
-    if (sessionStorage.getItem("profile") !== state.profile.id) {
-      ["source", "checklist", "ai-provider", "run-id"].forEach(k => sessionStorage.removeItem(k));
-      sessionStorage.setItem("profile", state.profile.id);
+    if (tabStore.getItem("profile") !== state.profile.id) {
+      ["source", "checklist", "ai-provider", "run-id"].forEach(k => tabStore.removeItem(k));
+      tabStore.setItem("profile", state.profile.id);
     }
     state.health = await api("health");
     $("#health").className = "online";
@@ -498,23 +549,25 @@ async function boot() {
       state.github = false;
       toast("Reconnect your GitHub account in Settings.");
     }
-    const active = sessionStorage.getItem("ai-provider");
+    const active = tabStore.getItem("ai-provider");
     if (active && (await api("settings/providers")).some(p => p.id === active && p.source !== "none")) {
       state.provider = active;
       state.useModel = true;
     }
-    const saved = JSON.parse(sessionStorage.getItem("source") || "{}");
-    if (saved.id) {
+    const saved = tabStore.read("source");
+    if (saved?.id && /^[a-f0-9]{32}$/.test(saved.id)) {
       try {
         await openRepo(saved.url, saved.index, saved.id);
         return;
       } catch {
-        sessionStorage.removeItem("source");
+        tabStore.removeItem("source");
         toast("The project snapshot expired. Reconnect to continue.");
       }
     }
+    restoreChecklist(null);
     render();
   } catch (err) {
+    $("#health").className = "";
     $("#health").textContent = "Unavailable";
     main.innerHTML = warn(err.message) + btn("retry", "Retry", "refresh");
   }

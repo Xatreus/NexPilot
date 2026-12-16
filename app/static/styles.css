@@ -1,13 +1,13 @@
 :root {
   color-scheme: dark;
-  --bg: #090d0b;
-  --surface: #111714;
-  --raised: #19221e;
-  --line: #25312b;
+  --bg: #060809;
+  --surface: #0d1112;
+  --raised: #17201e;
+  --line: #222d2a;
   --text: #f3f8f4;
-  --muted: #a3afa8;
-  --dim: #84948b;
-  --accent: #6ded9e;
+  --muted: #a5b1ac;
+  --dim: #91a199;
+  --accent: #85ff86;
   --mint: #58ecad;
   --rail: 226px;
   font: 14px/1.55 "Segoe UI", system-ui, sans-serif;
@@ -173,12 +173,13 @@ h3 {
   position: fixed;
   inset: 0 auto 0 0;
   width: var(--rail);
-  background: #0c110f;
+  background: #090c0e;
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   padding: 0 15px 20px;
   overflow: auto;
+  overscroll-behavior: contain;
   z-index: 10
 }
 
@@ -271,7 +272,7 @@ nav [aria-current=page] {
   display: grid;
   place-items: center;
   border-radius: 9px;
-  background: #1c2823;
+  background: #15201e;
   width: 34px;
   height: 34px;
   color: #c8d2ca
@@ -453,7 +454,7 @@ dialog {
 
 .primary {
   color: #031a0f;
-  background: #65ee98
+  background: #82ff90
 }
 
 .primary:hover {
@@ -991,7 +992,7 @@ form[aria-busy]::after {
     display: block !important;
     position: fixed;
     inset: 0;
-    background: #02030aa8;
+    background: #010505ba;
     z-index: 9
   }
 

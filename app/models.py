@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, model_validator
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 ProviderId = Literal["gemini", "groq", "zai", "nvidia", "cloudflare", "openrouter"]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 SnapshotId = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]

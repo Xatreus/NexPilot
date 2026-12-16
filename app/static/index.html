@@ -3,21 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a0e0d">
+  <meta name="theme-color" content="#050807">
   <title>NexPilot · Engineering agent</title>
-  <link rel="icon" href="/static/mark.svg">
+  <link rel="icon" href="/static/terminal.svg">
   <link rel="stylesheet" href="/static/styles.css">
   <link rel="stylesheet" href="/static/workspace.css">
   <link rel="stylesheet" href="/static/nex.css">
   <script src="/static/app.js" defer></script>
+  <script src="/static/signal.js" defer></script>
   <script src="/static/workspace.js" defer></script>
   <script src="/static/nex.js" defer></script>
 </head>
 <body>
   <a href="#main" class="skip">Skip to workspace</a>
   <aside id="rail">
-    <a class="brand" href="#overview"><img src="/static/mark.svg" width="32" height="32" alt=""> NexPilot</a>
-    <button id="new-task" class="primary" data-action="new" data-icon="plus">New task <kbd>Alt N</kbd></button>
+    <a class="brand" href="#overview">Nex<span>Pilot</span></a>
+    <button id="new-task" class="primary" data-action="new" data-icon="plus" aria-keyshortcuts="Alt+N">New task</button>
     <nav id="nav" aria-label="Workspace">
       <span>Workspace</span>
       <a href="#jobs" data-icon="list">Tasks</a>
@@ -38,96 +39,41 @@
   <button id="shade" aria-label="Close menu" data-action="menu"></button>
   <div id="body">
     <header>
-      <button class="icon" data-action="menu" data-icon="panel" aria-label="Toggle sidebar"></button>
-      <span class="breadcrumb">Workspace <span data-icon="right"></span></span><b id="crumb">New task</b>
+      <button class="icon" data-action="menu" data-icon="panel" aria-label="Toggle sidebar" aria-controls="rail" aria-expanded="true"></button>
+      <span class="breadcrumb">Workspace <span data-icon="right"></span></span><b id="crumb" aria-live="polite">New task</b>
       <span class="spacer"></span>
       <span id="health">Connecting…</span><span class="divider"></span>
       <button class="docs" data-action="settings" data-icon="settings">Settings</button>
     </header>
-    <main id="main" tabindex="-1"><p role="status">Opening workspace…</p></main>
+    <main id="main" tabindex="-1">
+      <p role="status">Opening workspace…</p>
+      <noscript>Enable JavaScript to open your workspace.</noscript>
+    </main>
   </div>
-  <template id="nex-art">
-    <button class="launch-art" type="button" aria-label="Meet Nex" aria-haspopup="dialog" aria-controls="nex-chat">
-      <svg aria-hidden="true" viewBox="0 0 420 200" fill="none">
-        <defs>
-          <radialGradient id="halo">
-            <stop stop-color="#47ff96" stop-opacity=".21"/><stop offset="1" stop-color="#1fff97" stop-opacity="0"/>
-          </radialGradient>
-          <linearGradient id="ceramic" x1=".3" y1="0" x2=".56" y2="1">
-            <stop stop-color="#b0dfc6"/><stop offset=".3" stop-color="#f5fff9"/>
-            <stop offset=".64" stop-color="#aed3c6"/><stop offset="1" stop-color="#385e50"/>
-          </linearGradient>
-          <linearGradient id="beam" x1=".5" y1=".1" x2=".5" y2="1">
-            <stop stop-color="#71ffb9" stop-opacity=".78"/><stop offset="1" stop-color="#18ff94" stop-opacity="0"/>
-          </linearGradient>
-          <linearGradient id="track">
-            <stop stop-color="#47e486" stop-opacity="0"/><stop offset=".36" stop-color="#81ffab" stop-opacity=".65"/>
-            <stop offset=".7" stop-color="#4daa7c" stop-opacity=".7"/><stop offset="1" stop-color="#12be69" stop-opacity="0"/>
-          </linearGradient>
-          <path id="twinkle" d="M0-8Q0 0 7 0 0 0 0 8 0 0-7 0 0 0 0-8Z" fill="#a3ffc5"/>
-          <g id="flipper">
-            <rect x="-10" y="-18" width="20" height="37" rx="10" fill="url(#ceramic)" stroke="#b4ffce" stroke-width="1"/>
-            <path d="M-9 5q9 5 18 0" stroke="#436759" stroke-width="3"/>
-            <path d="M-8 5q8 4 16 0" stroke="#30f58e" stroke-width="1.6"/>
-            <path d="M-6-10q0-4 4-5" stroke="#fff" stroke-linecap="round" stroke-width="2"/>
-          </g>
-        </defs>
-        <ellipse cx="210" cy="104" rx="188" ry="98" fill="url(#halo)"/>
-        <g stroke="url(#track)">
-          <ellipse cx="210" cy="98" rx="205" ry="47" transform="rotate(-10 210 98)" opacity=".65"/>
-          <ellipse class="nex-orbit" cx="210" cy="102" rx="161" ry="50" transform="rotate(12 210 102)" stroke-dasharray="2 6"/>
-        </g>
-        <g class="nex-sparks">
-          <use href="#twinkle" x="112" y="44"/>
-          <use href="#twinkle" x="335" y="137"/>
-          <use href="#twinkle" transform="translate(290 36) scale(.6)"/>
-          <use href="#twinkle" transform="translate(65 127) scale(.62)"/>
-          <circle cx="44" cy="100" r="2" fill="#54fa97"/><circle cx="345" cy="85" r="1.7" fill="#a9ffce"/>
-          <circle cx="108" cy="151" r="1.7" fill="#b1ffb4"/><circle cx="295" cy="162" r="1.4" fill="#7dfcbd"/>
-        </g>
-        <g stroke="#84ffb0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <g class="nex-glyph">
-            <path d="m88 78-7 6 7 6m17-12 7 6-7 6M100 74l-7 20" transform="rotate(-12 96 84)"/>
-          </g>
-          <g class="nex-glyph nex-terminal">
-            <path d="m315 66 7 6-7 6m10 0h8" transform="rotate(12 324 72)"/>
-          </g>
-        </g>
-        <g class="nex-dock">
-          <ellipse cx="210" cy="178" rx="85" ry="18" fill="url(#halo)"/>
-          <ellipse cx="210" cy="178" rx="56" ry="8" stroke="#53f6a3" stroke-opacity=".4"/>
-          <ellipse cx="210" cy="178" rx="36" ry="4" stroke="#90ffb3" stroke-width="1.3"/>
-          <ellipse cx="210" cy="178" rx="22" ry="2" fill="#7affaa"/>
-        </g>
-        <g class="nex-float">
-          <path d="M195 145h30l14 34h-58Z" fill="url(#beam)"/>
-          <path d="M202 145h16l-5 29h-6Z" fill="url(#beam)"/>
-          <rect x="193" y="139" width="34" height="11" rx="5" fill="#102b22" stroke="#59ff9a" stroke-width="2"/>
-          <path d="M176 119c2-12 10-18 34-18s32 6 34 18q-3 27-34 27t-34-27Z" fill="url(#ceramic)" stroke="#a0eec3" stroke-width="1.5"/>
-          <path d="M182 109q26 13 56 0" stroke="#4e796a" stroke-width="6"/>
-          <path d="M199 120h22q4 0 3 5l-2 6q-1 4-12 4t-12-4l-2-6q-1-5 3-5Z" fill="#13332d" stroke="#70998a" stroke-width="1.5"/>
-          <path d="m204 125 3 2-3 2m6 0h5" stroke="#66ff92" stroke-width="2" stroke-linecap="round"/>
-          <g class="nex-left"><use href="#flipper" transform="translate(158 125) rotate(27)"/></g>
-          <g class="nex-wave"><use href="#flipper" transform="translate(274 112) rotate(31)"/></g>
-          <g class="nex-tilt">
-            <g transform="translate(142 2) scale(.85)">
-              <use href="/static/mark.svg#helmet"/>
-              <g class="nex-gaze"><g class="nex-blink"><use href="/static/mark.svg#expression"/></g></g>
-            </g>
-          </g>
-        </g>
-      </svg>
-    </button>
-  </template>
-
   <div id="nex-assistant">
     <button type="button" id="nex-launcher" aria-haspopup="dialog" aria-expanded="false" aria-controls="nex-chat">
-      <img src="/static/mark.svg" width="39" height="33" alt="">
+      <svg class="bot" viewBox="0 0 50 44" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="titanium" x2=".25" y2="1">
+            <stop stop-color="#f2fff8"/><stop offset=".5" stop-color="#afdbc9"/><stop offset="1" stop-color="#4c8475"/>
+          </linearGradient>
+          <linearGradient id="visor" x2=".2" y2="1">
+            <stop stop-color="#284839"/><stop offset=".64" stop-color="#031511"/><stop offset="1" stop-color="#0a2920"/>
+          </linearGradient>
+        </defs>
+        <path d="M25 12V5" stroke="#a9efc7" stroke-width="2.5"/>
+        <circle cx="25" cy="4" r="3" fill="#93ff81"/>
+        <path d="M4 21v8m42-8v8" stroke="#78ff8d" stroke-width="6" stroke-linecap="round"/>
+        <rect x="5" y="10" rx="12" width="40" height="31" fill="url(#titanium)"/>
+        <rect x="8" y="14" rx="9.5" width="34" height="23" fill="url(#visor)" stroke="#447467"/>
+        <path class="bot-eyes" d="M18 22v5m14-5v5" stroke="#81ff91" stroke-width="4.6" stroke-linecap="round"/>
+        <path d="M22 30q3 3 6 0" stroke="#97ffba" stroke-width="1.7" stroke-linecap="round"/>
+      </svg>
       <span>Ask Nex</span>
     </button>
     <section id="nex-chat" role="dialog" aria-labelledby="nex-title" hidden>
       <div class="nex-top">
-        <img src="/static/mark.svg" width="44" height="36" alt="">
+        <span class="nex-light" aria-hidden="true"></span>
         <div><h2 id="nex-title">Ask Nex</h2><small>NexPilot guide</small></div>
         <button type="button" class="icon" data-icon="close" aria-label="Close Ask Nex" id="nex-close"></button>
       </div>

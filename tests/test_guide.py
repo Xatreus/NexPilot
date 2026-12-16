@@ -91,9 +91,12 @@ def test_guide_assets_and_navigation():
     with TestClient(create_app(get_settings())) as client:
         page = client.get("/").text
         assert 'aria-controls="nex-chat"' in page and 'id="nex-launcher"' in page
-        assert 'id="nex-art"' in page
-        assert "/static/mark.svg#helmet" in page and "/static/mark.svg#expression" in page
-        for asset in ("nex.css", "nex.js"):
+        assert 'id="nex-art"' not in page and "mark.svg" not in page
+        assert page.count('class="bot"') == 1
+        launcher = page.split('id="nex-launcher"', 1)[1].split("</button>", 1)[0]
+        assert 'class="bot"' in launcher
+        assert "signal.js" in page
+        for asset in ("nex.css", "nex.js", "signal.js"):
             assert client.get("/static/" + asset).status_code == 200
     assert {t.destination for t in GUIDE.values()} <= {
         "connect",

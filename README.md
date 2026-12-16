@@ -21,7 +21,7 @@ nexpilot serve
 
 Open [the workspace](http://127.0.0.1:8000) or [the API docs](http://127.0.0.1:8000/docs).
 
-Click the robot or **Ask Nex** at the bottom right to explore the tools before you connect a project. Choose a suggested question or type your own. The guide links to relevant screens and cannot run tasks or modify files. It uses built-in help by default. With AI mode enabled, your provider can match typed questions to help topics. Only the question, previous topic identifier and help catalog go to the provider. The chat stays in this tab until you reload.
+Click **Ask Nex** at the bottom right to explore the tools before you connect a project. Choose a suggested question or type your own. The guide links to relevant screens and cannot run tasks or modify files. It uses built-in help by default. With AI mode enabled, your provider can match typed questions to help topics. Only the question, previous topic identifier and help catalog go to the provider. The chat stays in this tab until you reload.
 
 ## Run a task
 
@@ -35,7 +35,7 @@ Click the robot or **Ask Nex** at the bottom right to explore the tools before y
 
 **CI runs** reads the default branch. Send a failure to the agent or confirm a rerun of failed jobs. Check whether a workflow can deploy or consume billable minutes before approving. Grant only the repository permissions needed for each operation as described in [Security](SECURITY.md).
 
-**Ask codebase** cites indexed source. **Planner** exports a checklist or hands a plan to the agent. **Editor** previews a single-file edit and exports a CLI bundle. Save the bundle outside a clean checkout and run `nexpilot apply ../nexpilot.json` at its root. The CLI checks the source digest, displays the diff and asks before writing to a new local branch.
+**Ask codebase** cites indexed source. **Planner** works with or without a connected project and exports a checklist or hands a plan to the agent. **Editor** previews a single-file edit and exports a CLI bundle. Save the bundle outside a clean checkout and run `nexpilot apply ../nexpilot.json` at its root. The CLI checks the source digest, displays the diff and asks before writing to a new local branch.
 
 ## Terminal
 
@@ -130,6 +130,14 @@ All paths below start with `/api/v1`. Use JSON for POST requests. Interactive sc
 python -m pytest -q
 python -m ruff check .
 python -m ruff format --check .
+```
+
+Run the browser checks against a temporary workspace and sample project.
+
+```sh
+python -m pip install 'playwright>=1.50,<2'
+python -m playwright install chromium --only-shell
+python tests/browser_smoke.py
 ```
 
 For operating limits, data handling and remaining gaps, see [Architecture](ARCHITECTURE.md), [Security](SECURITY.md) and [Roadmap](ROADMAP.md).

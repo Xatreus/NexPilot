@@ -67,8 +67,8 @@ const state = {
 };
 const labels = {
   overview: "Overview",
-  ask: "Ask NexPilot",
-  plan: "Engineering planner",
+  ask: "Ask codebase",
+  plan: "Planner",
   changes: "Changes",
   files: "File explorer",
   runs: "CI runs",
@@ -86,26 +86,60 @@ const title = (name, sub, action = "") =>
 const when = value => new Date(value.match(/Z|[+-]\d\d:\d\d$/) ? value : value + "Z").toLocaleString();
 let toastTimer, requestId = 0;
 
+// Browser privacy modes and full storage must not disable navigation.
+const memory = new Map();
+const tabStore = {
+  getItem(key) {
+    if (memory.has(key)) return memory.get(key);
+    try { return sessionStorage.getItem(key); } catch { return null; }
+  },
+  setItem(key, value) {
+    memory.set(key, value);
+    try { sessionStorage.setItem(key, value); } catch { /* use this tab's memory */ }
+  },
+  removeItem(key) {
+    memory.set(key, null);
+    try { sessionStorage.removeItem(key); } catch { /* use this tab's memory */ }
+  },
+  read(key) {
+    try { return JSON.parse(this.getItem(key)); }
+    catch { this.removeItem(key); return null; }
+  }
+};
+
 function toast(message) {
   $("#toast").textContent = message;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $("#toast").textContent = "", 4500);
 }
 async function api(path, data, method = data ? "POST" : "GET") {
-  const response = await fetch("/api/v1/" + path, {
-    method,
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: data ? JSON.stringify(data) : undefined
-  });
-  if (response.status === 204) return;
-  const result = await response.json();
-  if (!response.ok) {
-    const d = result.detail;
-    throw Error(Array.isArray(d) ? d.map(x => x.msg).join(" ") : d || "Request failed.");
+  const controller = new AbortController();
+  const reading = method === "GET";
+  const timeout = setTimeout(() => controller.abort(), reading ? 18000 : 100000);
+  try {
+    const response = await fetch("/api/v1/" + path, {
+      method,
+      signal: controller.signal,
+      headers: {"Content-Type": "application/json"},
+      body: data ? JSON.stringify(data) : undefined
+    });
+    if (response.status === 204) return;
+    const result = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = result?.detail;
+      throw Error(typeof detail === "string" ? detail : `Workspace request failed (${response.status}).`);
+    }
+    if (result === null) throw Error("Unexpected response from the workspace.");
+    return result;
+  } catch (error) {
+    if (controller.signal.aborted || error instanceof TypeError) {
+      throw Error(reading ? "Couldn’t reach the workspace. Check the connection and retry." :
+        "Connection lost. Check the result before repeating this action.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
   }
-  return result;
 }
 
 function download(filename, text) {
@@ -136,8 +170,8 @@ function saveProgress() {
     url,
     excerpt: "Open the cited file to read the source."
   }));
-  sessionStorage.setItem("checklist", JSON.stringify({
-    id: state.repo.snapshot_id,
+  tabStore.setItem("checklist", JSON.stringify({
+    id: state.repo?.snapshot_id ?? null,
     task: state.task,
     context: state.context,
     done: [...state.done],
@@ -148,10 +182,61 @@ function saveProgress() {
   }));
 }
 
-function go(page) {
-  if (location.hash === "#" + page) render();
-  else location.hash = page;
+function restoreChecklist(id) {
+  const saved = tabStore.read("checklist");
+  if (saved?.id !== id) return;
+  const plan = saved.plan;
+  if (!Array.isArray(saved.done) || !Array.isArray(plan?.steps) ||
+      !plan.steps.every(s => s && typeof s.title === "string" && typeof s.details === "string") ||
+      ![plan.risks, plan.acceptance_criteria, plan.assumptions, plan.sources].every(Array.isArray) ||
+      !plan.sources.every(s => s && typeof s.path === "string") ||
+      typeof plan.summary !== "string") {
+    tabStore.removeItem("checklist");
+    return;
+  }
+  state.task = saved.task;
+  state.context = saved.context;
+  state.done = new Set(saved.done);
+  state.plan = saved.plan;
 }
+
+function go(page) {
+  if (!Object.hasOwn(labels, page)) return;
+  const target = "#" + page;
+  if (location.hash !== target) {
+    try { history.pushState(null, "", target); }
+    catch { location.hash = target; }
+  }
+  render();
+  main.focus({preventScroll: true});
+}
+
+// Render the selected destination immediately, including repeated clicks and
+// embedded browsers that update the fragment without emitting hashchange.
+document.addEventListener("click", event => {
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+      event.shiftKey || event.altKey) return;
+  const anchor = event.target.closest('a[href^="#"]');
+  if (!anchor) return;
+  const page = anchor.hash.slice(1);
+  if (page === "main") {
+    event.preventDefault();
+    main.focus();
+  } else if (Object.hasOwn(labels, page)) {
+    event.preventDefault();
+    go(page);
+  }
+});
+
+function syncNavigation() {
+  const page = location.hash.slice(1);
+  if (state.page !== page) {
+    render();
+    main.focus({preventScroll: true});
+  }
+}
+window.addEventListener("popstate", syncNavigation);
+window.addEventListener("hashchange", syncNavigation);
 
 function dialog(heading, html) {
   modal.innerHTML =
@@ -166,8 +251,8 @@ function displayRepo(r) {
 function selectMode(provider) {
   state.provider = provider || "";
   state.useModel = Boolean(provider);
-  if (provider) sessionStorage.setItem("ai-provider", provider);
-  else sessionStorage.removeItem("ai-provider");
+  if (provider) tabStore.setItem("ai-provider", provider);
+  else tabStore.removeItem("ai-provider");
   render();
 }
 
@@ -273,6 +358,7 @@ async function openRepo(url = "", index = true, id = "", report = null, folder =
     }));
   if (serial !== requestId) return;
   if (!mayDiscard()) return;
+  const attaching = !state.repo;
   Object.assign(state, {
     repo: r,
     folder,
@@ -282,20 +368,16 @@ async function openRepo(url = "", index = true, id = "", report = null, folder =
     proposal: null,
     draft: null,
     original: null,
-    task: "",
-    context: "",
+    task: attaching ? state.task : "",
+    context: attaching ? state.context : "",
     instruction: "",
-    question: "",
+    question: attaching ? state.question : "",
+    done: new Set(),
     index
   });
-  const saved = JSON.parse(sessionStorage.getItem("checklist") || "null");
-  if (saved?.id === r.snapshot_id) {
-    state.task = saved.task;
-    state.context = saved.context;
-    state.done = new Set(saved.done);
-    state.plan = saved.plan;
-  } else sessionStorage.removeItem("checklist");
-  sessionStorage.setItem("source", JSON.stringify({
+  restoreChecklist(r.snapshot_id);
+  if (!state.plan) tabStore.removeItem("checklist");
+  tabStore.setItem("source", JSON.stringify({
     url,
     index,
     id: r.snapshot_id
@@ -303,8 +385,7 @@ async function openRepo(url = "", index = true, id = "", report = null, folder =
   $("#switch").innerHTML =
     `${icon("repo")}<strong>${esc(displayRepo(r))}</strong>${icon("arrows")}`;
   modal.close();
-  if (!id && location.hash && !["#files", "#plan", "#ask", "#changes", "#runs", "#overview"].includes(location
-      .hash)) go("overview");
+  if (!id && ["activity", "jobs", "run"].includes(state.page)) go("overview");
   else render();
   main.dataset.loaded = "true";
 }
@@ -322,7 +403,7 @@ function composer(plan = false) {
     ${plan?`<details ${state.context?"open":""}><summary>Add constraints or context</summary><textarea name="context" rows="2" maxlength="8000" placeholder="Compatibility, performance, rollout…">${esc(state.context)}</textarea></details>`:""}
     <div class="row"><button class="mode" type="button" data-action="settings">${icon("box")}${state.useModel?"AI mode":"Local mode"} ${icon("down")}</button>
       <span class="spacer"></span><small class="hint">${plan?"Ctrl + Enter":"Enter"}</small>
-      <button class="primary send" aria-label="${plan?"Generate plan":"Ask NexPilot"}">${plan?"Generate plan ":""}${icon("up")}</button></div>
+      <button class="primary send" aria-label="${plan?"Generate plan":"Ask NexPilot"}">${plan?"Generate plan ":state.repo?"":"Connect to ask "}${icon("up")}</button></div>
     <div class="error"></div></form>`;
 }
 
@@ -354,15 +435,18 @@ function breakdown(r) {
 }
 
 function refs(sources) {
-  if (!sources.length) return "";
+  if (!state.repo || !sources.length) return "";
   return `<h3>Sources</h3>${sources.map((s,i)=>`<details class="source" ${i===0?"open":""}><summary>[${i+1}] ${esc(s.path)} · L${s.start}–${s.end} ${icon("down")}</summary>
     <pre>${esc(s.excerpt)}</pre><div class="actions">${fileLink(s.path)}${s.url?link(s.url,"View on GitHub"):""}</div></details>`).join("")}`;
 }
 
 function answers() {
   const a = state.answer;
-  return title("Ask NexPilot",
-      `Search ${state.repo.indexed_files.length} indexed files in ${displayRepo(state.repo)}.`) + composer() +
+  const r = state.repo;
+  const description = r ? `Search ${r.indexed_files.length} indexed files in ${displayRepo(r)}.` :
+    "Write your question, then connect a project to get an answer with file and line references.";
+  return title("Ask codebase", description, btn("connect", r ? "Switch project" : "Connect project", "repo")) +
+    composer() +
     (a ? `<section class="card result"><div class="row"><h2>${icon("spark")}${a.generated_by==="local"?"Source matches":"AI mode"}</h2>${btn("copy","Copy","copy","text")}</div>
       ${warn(a.warning)}<p class="prose">${esc(a.answer)}</p>${refs(a.sources)}
       ${btn("from-answer","Use in a plan","list")}</section>` :
@@ -372,9 +456,12 @@ function answers() {
 
 function planner() {
   const p = state.plan;
-  return title("Engineering planner", `Build a task checklist for ${displayRepo(state.repo)}.`) + composer(true) +
+  const description = state.repo ? `Build a checklist for ${displayRepo(state.repo)}.` :
+    "Break a task into steps and acceptance criteria. Connect a project to include its code.";
+  return title("Planner", description, btn("connect", state.repo ? "Switch project" : "Connect project", "repo")) +
+    composer(true) +
     (p ? `<section class="card result"><div class="row"><h2>${esc(p.title)}</h2>${btn("export","Markdown","download")}</div>
-      ${warn(p.warning)}<p>${esc(p.repository?p.summary.replace(p.repository,displayRepo(state.repo)):p.summary)}</p>
+      ${warn(p.warning)}<p>${esc(p.repository && state.repo?p.summary.replace(p.repository,displayRepo(state.repo)):p.summary)}</p>
       <div class="row"><span class="tag">${p.generated_by==="deterministic"?"Local mode":"AI mode"}</span><small id="progress">${state.done.size} / ${p.steps.length} complete</small></div>
       ${p.steps.map((s,i)=>`<label class="step"><input type="checkbox" data-step="${i}" ${state.done.has(i)?"checked":""}><span><strong>${esc(s.title)}</strong>${esc(s.details)}</span></label>`).join("")}
       <h3>Risks</h3>${list(p.risks)}<h3>Acceptance criteria</h3>${list(p.acceptance_criteria)}
@@ -457,12 +544,15 @@ async function historyPage() {
   const target = $("#events");
   try {
     const events = await api("history?limit=50");
+    if (!target.isConnected) return;
+    $("[data-action=clear]").hidden = !events.length;
     target.innerHTML = events.map(x =>
         `<div class="event"><span class="tag">${esc(x.kind)}</span><span>${esc(["preview","repository"].includes(x.kind)?x.subject.replace(/^[^/]+\//,""):x.subject)}</span><small>${when(x.created_at)}</small>${["plan","question","repository"].includes(x.kind)&&!x.subject.startsWith("[Sensitive")?btn("reopen-"+x.kind,"Reuse","arrow","text",x.subject):""}</div>`
       ).join("") ||
-      note("Your inspections, questions, plans and checks will appear here.");
+      emptyList("history", "No activity yet", "Questions, plans and project checks will appear here.",
+          '<a class="btn" href="#plan">Create a plan</a>');
   } catch (e) {
-    target.innerHTML = warn(e.message);
+    target.innerHTML = warn(e.message) + btn("reload-page", "Retry", "refresh");
   }
 }
 
@@ -498,14 +588,15 @@ async function handle(action, value, el) {
   const r = state.repo;
   switch (action) {
     case "menu":
-      return document.body.classList.toggle(matchMedia("(max-width: 800px)").matches ? "menu" : "collapsed");
+      document.body.classList.toggle(mobileRail.matches ? "menu" : "collapsed");
+      updateRail();
+      if (mobileRail.matches && document.body.classList.contains("menu")) $("#new-task").focus();
+      return;
     case "connect":
       return connect();
     case "reopen-plan":
-      if (!r) return connect();
       return startPlan(value);
     case "reopen-question":
-      if (!r) return connect();
       state.question = value;
       state.answer = null;
       return go("ask");
@@ -576,9 +667,11 @@ async function handle(action, value, el) {
       );
     case "confirm-clear":
       await api("history", null, "DELETE");
-      sessionStorage.removeItem("checklist");
+      tabStore.removeItem("checklist");
       modal.close();
       return historyPage();
+    case "reload-page":
+      return render();
     case "retry":
       return boot();
     default:
@@ -633,7 +726,11 @@ document.addEventListener("change", e => {
   }
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") document.body.classList.remove("menu");
+  if (e.key === "Escape" && document.body.classList.contains("menu") && !modal.open) {
+    document.body.classList.remove("menu");
+    updateRail();
+    $("header [data-action=menu]").focus();
+  }
   if (e.key === "Enter" && !e.shiftKey && (e.target.name === "question" || (e.target.name === "task" && (e
       .ctrlKey || e.metaKey)))) {
     e.preventDefault();
@@ -643,6 +740,7 @@ document.addEventListener("keydown", e => {
 document.addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target;
+  if (!f.querySelector(".error")) return;
   if (f.getAttribute("aria-busy") === "true") return;
   const data = new FormData(f),
     err = f.querySelector(".error"),
@@ -688,6 +786,7 @@ document.addEventListener("submit", async e => {
       };
     }
     if (f.id === "ask") {
+      if (!r) return connect();
       const answer = await api("ask", {
         ...payload,
         question: data.get("question")
@@ -745,4 +844,3 @@ modal.addEventListener("close", () => {
   modal.classList.remove("reader");
   if (!modal.open) modal.replaceChildren();
 });
-window.addEventListener("hashchange", () => render());

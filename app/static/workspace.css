@@ -1,7 +1,7 @@
 :root {
   --rail: 236px;
-  --accent: #6af5a4;
-  --bg: #090e0c;
+  --accent: #85ff86;
+  --bg: #060809;
   --curve: cubic-bezier(.2, .72, .28, 1);
   font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
 }
@@ -13,34 +13,26 @@
   flex-shrink: 0;
   padding: 10px 13px;
   margin: 1px 0 6px;
-  border: 1px solid #76f7ac;
+  border: 1px solid #a3ff9c;
   border-radius: 10px;
-  background: linear-gradient(102deg, #81f7a6, #54e8a2);
+  background: linear-gradient(102deg, #a1ff7b, #5cff9c);
   color: #062319;
   font-weight: 650;
   font-size: 14px;
 }
 
-kbd {
-  margin-left: auto;
-  font-weight: 500;
-  line-height: 1.2;
-  font-family: inherit;
-  font-size: 11px;
-  border: 1px solid #0e3c2944;
-  border-radius: 5px;
-  padding: 1px 6px;
-  color: #09432b;
+.brand {
+  font-size: 24px;
+  font-weight: 720;
+  letter-spacing: -1.05px;
+  gap: 0;
+  width: fit-content;
+  line-height: 1.35;
+  transition: opacity .24s;
 }
 
-.brand img {
-  transition: transform .48s var(--curve), filter .32s
-}
-
-.brand:hover img {
-  transform: translate(4px, -4px) rotate(8deg);
-  filter: drop-shadow(0 0 8px #76f79e88)
-}
+.brand span {color: var(--accent)}
+.brand:hover {opacity: .82}
 
 #switch {
   background: transparent;
@@ -72,7 +64,7 @@ kbd {
 }
 
 header {
-  background: #0a100dc7
+  background: #090c0e
 }
 
 .nav,
@@ -95,8 +87,9 @@ nav a:hover,
 }
 
 nav a[aria-current=page] {
-  color: #93fbba;
-  background: #173526
+  color: #93ff9e;
+  box-shadow: inset 2px 0 #79ff7f;
+  background: linear-gradient(95deg,#163025,#101b17)
 }
 
 .primary:hover,
@@ -126,8 +119,9 @@ button:active {
   min-height: calc(100dvh - 62px);
   display: flex;
   justify-content: center;
-  padding: clamp(20px, 7vh, 108px) 32px 100px;
-  background: radial-gradient(ellipse 70% 60% at 50% 28%, #0f311f80, transparent 82%);
+  padding: clamp(16px, 4vh, 58px) 32px 104px;
+  overflow: clip;
+  background: radial-gradient(ellipse 72% 45% at 50% 17%, #09201877, transparent 83%);
 }
 
 .home:before {
@@ -136,19 +130,36 @@ button:active {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(#6fffb02b .9px, transparent 1px) 50% 0 / 21px 21px;
-  mask-image: radial-gradient(ellipse 66% 52% at 50% 28%, #0009 12%, #0006 55%, transparent 94%);
+  background: linear-gradient(#8ee6ab19 1px,transparent 1px) center top / 38px 38px, linear-gradient(90deg,#8ee6ab19 1px,transparent 1px) center top / 38px 38px;
+  mask-image: radial-gradient(ellipse 70% 41% at 50% 15%, #000a 10%, #0004 68%, transparent 95%);
 }
 
 .launch {
   width: min(100%, 806px);
+  min-width: 0;
   text-align: center;
   animation: enter .36s var(--curve)
 }
 
-.launch h1,
-.needs-project h1 {
-  font-size: clamp(36px, 4.1vw, 58px);
+.signal {
+  position: relative;
+  width: min(1180px, 126%);
+  margin-inline: auto;
+  left: 50%;
+  translate: -50% 0;
+  height: clamp(160px, 25vh, 275px);
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, transparent, #000 10% 90%, transparent);
+}
+
+#wave {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.launch h1 {
+  font-size: clamp(37px, 4.1vw, 57px);
   font-weight: 620;
   letter-spacing: -.054em;
   line-height: 1.15;
@@ -157,11 +168,10 @@ button:active {
 
 .launch h1 em {
   font-style: normal;
-  color: #76f8a9
+  color: #8aff83
 }
 
-.launch>p,
-.needs-project>p {
+.launch>p {
   font-size: 15px;
   line-height: 1.6;
   color: #a3b4aa
@@ -169,11 +179,11 @@ button:active {
 
 .taskbox {
   position: relative;
-  background: radial-gradient(260px circle at var(--x, -300px) var(--y, -300px), #2d72412e, transparent), #111a16;
-  margin: 36px 0 19px;
+  background: radial-gradient(260px circle at var(--x, -300px) var(--y, -300px), #2d72412e, transparent), #101516;
+  margin: 31px 0 16px;
   padding: 19px 19px 16px;
-  border: 1px solid #385747;
-  border-radius: 20px;
+  border: 1px solid #345142;
+  border-radius: 17px;
   box-shadow: 0 18px 55px #0004, inset 0 1px #9affc109;
   transition: box-shadow .3s var(--curve), border-color .3s var(--curve);
 }
@@ -240,7 +250,7 @@ button:active {
   font-size: 13px;
   max-width: 45%;
   overflow-wrap: anywhere;
-  background: #1b2922;
+  background: #17231f;
   color: #dbf2e4;
   border: 1px solid #304537;
   padding: 8px 12px;
@@ -278,10 +288,10 @@ button:active {
   gap: 15px;
   isolation: isolate;
   padding: 17px 17px 15px;
-  border-radius: 14px;
+  border-radius: 12px;
   border: 1px solid #24322b;
   color: #c9d8cf;
-  background: #101713;
+  background: #0d1112;
   line-height: 1.25;
   text-align: left;
   font-size: 13.5px;
@@ -348,14 +358,56 @@ button:active {
   color: var(--accent)
 }
 
-.needs-project {
+#main:not(.home) {
+  padding-top: clamp(30px,5.5vh,68px);
+  max-width: 1080px;
+}
+#main:not(.home) .title {
+  align-items: center;
+  margin-bottom: 26px;
+  animation: enter .24s var(--curve);
+}
+#main:not(.home) .title h1 {
+  font-size: clamp(26px,3vw,36px);
+  letter-spacing: -.04em;
+}
+#main .title>div {min-width:0; overflow-wrap:anywhere}
+#main .title .muted {max-width: 64ch}
+#main[data-page=ask] .composer textarea {min-height: 104px}
+#main .composer {
+  background: linear-gradient(135deg,#111b18,#0e1314 60%);
+  border-color: #30423b;
+  padding: 21px;
+}
+#main .composer:focus-within {border-color: #62dc88}
+#main .composer textarea {font-size: 16px; line-height: 1.55}
+#main .blank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   text-align: center;
-  padding: 10vh 0
+  min-height: clamp(230px, 38vh, 385px);
+  padding: 24px 0;
 }
-
-.needs-project .primary {
-  margin-top: 25px
+#main .blank>.i {
+  width: 40px;
+  height: 40px;
+  stroke-width: 1.35;
+  color: var(--accent);
+  filter: drop-shadow(0 0 16px #78ff8e47);
+  margin-bottom: 20px;
 }
+#main .blank p {margin: 9px auto 22px; max-width: 43ch}
+#main .blank h2 {font-size: 21px; letter-spacing:-.03em}
+#job-list:has(.blank), #events:has(.blank) {
+  background: radial-gradient(ellipse at 50% 0,#11251d66,transparent 74%), #0d1112;
+}
+#events .event:first-child {margin-top:0; padding-top:0; border:0}
+.event>span:nth-child(2) {flex: 1;min-width:min(100%,180px)}
+#main[data-page=jobs] .job-row:first-child {border-top:0}
+#main .chip {text-align: left}
+#main .title .primary {flex-shrink: 0}
 
 #recents {
   text-align: left;
@@ -501,7 +553,7 @@ button:active {
 
 @media(max-height:790px) {
   .home {
-    padding-top: 4vh
+    padding-top: 1vh
   }
 
   .taskbox {
@@ -514,13 +566,23 @@ button:active {
     padding: 4vh 16px 95px
   }
 
+  .signal {height: clamp(130px,21vh,188px);width:125%}
+  #main .composer {padding:15px}
+  #main:not(.home) .title {gap:13px}
+  #main .title>div {width:100%}
+  #main .card {padding:16px}
+  #main .composer .row {flex-wrap:wrap}
+  #main .composer .hint {display:none}
+  #main .composer .mode {font-size:12px;padding:4px}
+  #main .composer .send {font-size:12px}
   .launch h1 {
     font-size: clamp(28px, 8.5vw, 39px)
   }
 
   .launch>p {
     font-size: 14px;
-    max-width: 300px;
+    max-width: 100%;
+    text-wrap: balance;
     margin: auto
   }
 
@@ -605,7 +667,6 @@ button:active {
   *::after {
     animation: none !important;
     transition: none !important;
-    transform: none !important;
     scroll-behavior: auto !important
   }
 }
@@ -635,4 +696,16 @@ button:active {
 
 #job-error:empty {
   display: none
+}
+
+@media(max-height:660px) {
+  .signal {height:125px}
+  .home {padding-top: 8px}
+  .taskbox {margin-top:20px}
+}
+@media(max-width:360px) {
+  .toolbar .mode {font-size: 11px; gap: 3px; padding: 4px 0}
+  .toolbar {gap: 4px}
+  .toolbar .mode .i {display:none}
+  .toolbar .attach {max-width:49%}
 }

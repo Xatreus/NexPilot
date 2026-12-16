@@ -67,7 +67,7 @@
   }
 
   function jump(destination) {
-    const requiresProject = ["ask", "plan", "runs", "overview"].includes(destination);
+    const requiresProject = ["runs", "overview"].includes(destination);
     const target = requiresProject && !state.repo ? "connect" : destination;
     if (!Object.hasOwn(destinations, target)) return;
     const [label, visit] = destinations[target];
@@ -133,9 +133,7 @@
     askNex(field.value, true);
   });
   document.addEventListener("click", event => {
-    const robot = event.target.closest(".launch-art");
-    if (robot) openNex(robot);
-    else if (!assistant.contains(event.target)) closeNex(false);
+    if (!assistant.contains(event.target)) closeNex(false);
   }, true);
   assistant.addEventListener("keydown", event => {
     if (event.key === "Escape") {
@@ -145,20 +143,4 @@
   });
   window.addEventListener("hashchange", () => closeNex(false));
 
-  const motion = matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)");
-  let frame = 0;
-  document.addEventListener("pointermove", event => {
-    if (!motion.matches || frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      const robot = main.querySelector(".launch-art");
-      if (!robot) return;
-      const rect = robot.getBoundingClientRect();
-      const x = Math.tanh((event.clientX - rect.left - rect.width / 2) / 235);
-      const y = Math.tanh((event.clientY - rect.top - rect.height * .35) / 190);
-      robot.style.setProperty("--look-x", x * 6 + "px");
-      robot.style.setProperty("--look-y", y * 4 + "px");
-      robot.style.setProperty("--tilt", x * 5 - 2 + "deg");
-    });
-  }, {passive: true});
 })();

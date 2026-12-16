@@ -1,49 +1,3 @@
-/* Nex is an inline, articulated SVG. Keep the composition legible without motion. */
-.launch-art {
-  display: block;
-  width: min(100%, 408px);
-  height: clamp(143px, 21vh, 192px);
-  margin: 0 auto;
-  outline-offset: -3px;
-  border-radius: 32px;
-}
-.launch-art svg {width: 100%; height: 100%; overflow: visible}
-.nex-float {animation: hover-jet 4.3s ease-in-out infinite}
-.nex-dock {transform-origin: 210px 178px; animation: hover-light 4.3s ease-in-out infinite}
-.nex-gaze {
-  transform: translate(var(--look-x,0px), var(--look-y,0px));
-  transition: transform .18s ease-out;
-}
-.nex-blink {transform-origin: 80px 76px; animation: blink 6.8s infinite}
-.nex-tilt {
-  transform-origin: 210px 95px;
-  transform: rotate(var(--tilt,-4deg));
-  transition: transform .44s var(--curve);
-}
-.nex-left {transform-origin: 167px 110px; animation: drift-arm 4.3s ease-in-out infinite}
-.nex-wave {transform-origin: 265px 128px; animation: greeting 8s ease-in-out infinite}
-.launch-art:is(:hover,:focus-visible) .nex-wave {animation: wave .45s ease-in-out infinite alternate}
-.launch-art:is(:hover,:focus-visible) .nex-tilt {transform: translateY(-3px) rotate(7deg)}
-.nex-orbit {animation: orbit 20s linear infinite}
-.nex-glyph {animation: hover-jet 5s -2s ease-in-out infinite}
-.nex-terminal {animation-delay: -4.6s}
-.nex-sparks {animation: shimmer 2.8s ease-in-out infinite alternate}
-@keyframes orbit {to {stroke-dashoffset: -152}}
-@keyframes hover-jet {0%,100% {transform: translateY(3px)} 50% {transform: translateY(-6px)}}
-@keyframes hover-light {0%,100% {opacity: 1} 50% {opacity: .55; transform: scale(.79,.9)}}
-@keyframes shimmer {from {opacity: .43}}
-@keyframes blink {
-  0%,42%,45%,88%,91%,100% {transform: scaleY(1)}
-  43.5%,89.5% {transform: scaleY(.12)}
-}
-@keyframes drift-arm {50% {transform: rotate(14deg)}}
-@keyframes wave {from {transform: rotate(-32deg)} to {transform: rotate(13deg)}}
-@keyframes greeting {
-  0%,62%,82%,100% {transform: translate(-6px,6px) rotate(4deg)}
-  68%,76% {transform: translate(1px,-3px) rotate(-32deg)}
-  72% {transform: rotate(14deg)}
-}
-
 #body main:not(.home) {padding-bottom: 108px}
 #nex-assistant {
   position: fixed;
@@ -66,12 +20,13 @@
   box-shadow: 0 9px 32px #01080573,0 0 28px #53ff9414,inset 0 1px #abffcd24;
   transition: transform .3s var(--curve),border-color .2s,box-shadow .3s;
 }
-#nex-launcher img {
+#nex-launcher .bot {
+  width: 36px; height: 34px;
   animation: nod 4.8s ease-in-out infinite;
-  filter: drop-shadow(0 3px 6px #41ff9d40)
+  filter: drop-shadow(0 2px 4px #41ff9d30)
 }
 @keyframes nod {
-  0%,60%,100% {transform: translateY(0) rotate(-5deg)}
+  0%,60%,100% {transform: translateY(0)}
   68%,80% {transform: translateY(-3px) rotate(7deg)}
   74% {transform: translateY(-1px) rotate(-3deg)}
 }
@@ -80,7 +35,7 @@
   border-color: #87ffad;
   box-shadow: 0 8px 35px #3ded843b, inset 0 1px #ddffec44;
 }
-#nex-launcher:hover img {animation: nod 1.5s infinite}
+#nex-launcher:hover .bot {animation: nod 1.5s infinite}
 #nex-launcher[aria-expanded=true] {display: none}
 #nex-chat {
   width: min(376px,calc(100vw - 42px));
@@ -107,7 +62,9 @@
 }
 .nex-top h2 {font-size: 17px;letter-spacing: -.03em}
 .nex-top small {color: #acccb9;font-size: 12px}
-.nex-top img {animation: nod 5.2s ease-in-out infinite}
+.bot-eyes {transform-origin: 25px 25px; animation: bot-blink 6s infinite; filter: drop-shadow(0 0 3px #61ff99)}
+@keyframes bot-blink {0%,62%,66%,100% {transform: scaleY(1)} 64% {transform: scaleY(.1)}}
+.nex-light {width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 16px #65ff86aa}
 #nex-close {margin-left: auto;color: #b7d4c2}
 #nex-close:hover {background: #91ffc018; color: #fff}
 #nex-thread {
@@ -176,7 +133,6 @@
   #nex-chat {width: min(376px,calc(100vw - 28px));height: min(480px,calc(100dvh - 38px))}
   .nex-top {padding: 10px 14px}
   .nex-input input {font-size: 16px}
-  .launch-art {height: 139px}
   #toast:not(:empty) {bottom: 78px;max-width: 90vw;width: max-content}
 }
 @media(max-height:650px) {
@@ -184,9 +140,7 @@
   #nex-form {padding-block: 6px}
   #nex-note {margin-top: 5px}
   .nex-top {padding-block: 6px}
-  .launch-art {height: 110px}
 }
 @media(prefers-reduced-motion:reduce) {
-  .nex-gaze,.nex-tilt {transform: none}
   #nex-launcher:hover,.nex-jump:hover,#nex-prompts button:hover {transform: none}
 }

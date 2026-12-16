@@ -4,13 +4,11 @@ import asyncio
 import time
 from collections import deque
 from contextlib import asynccontextmanager
-from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -20,13 +18,12 @@ from app.access import router as access_router
 from app.api import router
 from app.config import Settings, get_settings
 from app.db import Inspection, SessionLocal, engine, init_db, owner
+from app.frontend import install_frontend
 from app.integrations import router as github_router
 from app.jobs import maintain, stop_jobs
 from app.jobs import router as job_router
 from app.models import VERSION
 from app.repository import RepositoryInputError, SourceError
-
-STATIC_DIR = Path(__file__).parent / "static"
 
 
 @asynccontextmanager
@@ -72,7 +69,7 @@ def create_app(settings: Settings) -> FastAPI:
     service.include_router(access_router)
     service.include_router(github_router)
     service.include_router(job_router)
-    service.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    install_frontend(service)
     hosts = ["localhost", "127.0.0.1"]
     if prod:
         hosts.append(urlsplit(settings.public_origin).hostname)
@@ -204,15 +201,6 @@ def create_app(settings: Settings) -> FastAPI:
         with SessionLocal() as session:
             session.execute(select(Inspection.id).limit(1))
         return {"status": "ready"}
-
-    @service.get("/", response_class=HTMLResponse, include_in_schema=False)
-    def dashboard() -> HTMLResponse:
-        html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-        if prod:
-            html = html.replace('href="/docs"', 'href="/openapi.json"').replace(
-                "Local workspace", "Private workspace"
-            )
-        return HTMLResponse(html)
 
     return service
 

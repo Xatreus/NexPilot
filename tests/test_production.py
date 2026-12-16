@@ -7,6 +7,7 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from app import frontend
 from app.config import Settings, get_settings
 from app.db import recent_inspections, record_inspection
 from app.main import create_app
@@ -90,3 +91,34 @@ def test_limits_and_history(monkeypatch):
         result = client.get("/api/v1/history")
         assert result.status_code == 429 and result.headers["retry-after"] == "60"
         assert client.get("/livez").status_code == 200
+
+
+def test_frontend_assets_are_versioned_and_access_controlled(tmp_path, monkeypatch):
+    monkeypatch.setattr(frontend, "STATIC", tmp_path)
+    (tmp_path / "index.html").write_text('<script src="/static/app.js"></script>')
+    script = tmp_path / "app.js"
+    script.write_text("first")
+    auth = ("nexpilot", PASSWD)
+    with TestClient(create_app(production()), base_url=ORIGIN) as first:
+        page = first.get("/", auth=auth)
+        assert page.headers["cache-control"] == "no-store"
+        path = page.text.split('"')[1]
+        assert path.startswith("/assets/") and path.endswith("/app.js")
+        assert first.get(path).status_code == 401
+        asset = first.get(path, auth=auth)
+        assert asset.text == "first"
+        assert "immutable" in asset.headers["cache-control"]
+        assert "private" in asset.headers["cache-control"]
+        legacy = first.get("/static/app.js", auth=auth, follow_redirects=False)
+        assert legacy.status_code == 307 and legacy.headers["location"] == path
+        assert legacy.headers["cache-control"] == "no-store"
+
+        script.write_text("second")
+        assert first.get(path, auth=auth).text == "first"
+
+    with TestClient(create_app(production()), base_url=ORIGIN) as second:
+        next_path = second.get("/", auth=auth).text.split('"')[1]
+        assert next_path != path
+        assert second.get(path, auth=auth).status_code == 404
+        assert second.get(next_path, auth=auth).text == "second"
+        assert second.get("/static/mark.svg", auth=auth).status_code == 404
