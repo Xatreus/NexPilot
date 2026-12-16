@@ -12,14 +12,14 @@ from app.db import recent_inspections, record_inspection
 from app.main import create_app
 
 ORIGIN = "https://workspace.example"
-PASSWORD = secrets.token_urlsafe(32)
+PASSWD = secrets.token_urlsafe(32)
 
 
 def production(**kwargs):
     values = {
         "environment": "production",
         "public_origin": ORIGIN,
-        "workspace_password": PASSWORD,
+        "workspace_password": PASSWD,
         "encryption_key": Fernet.generate_key().decode(),
     }
     return Settings(_env_file=None, **{**values, **kwargs})
@@ -54,13 +54,13 @@ def test_production_access():
             assert client.get(route).status_code == 401
         assert client.get("/readyz").json() == {"status": "ready"}
         assert client.get("/livez").json() == {"status": "ok"}
-        auth = ("nexpilot", PASSWORD)
+        auth = ("nexpilot", PASSWD)
         response = client.get("/", auth=auth)
         assert response.status_code == 200
         assert response.headers["strict-transport-security"]
         assert "no-store" in response.headers["cache-control"]
         assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
-        client.headers["Authorization"] = "Bearer " + PASSWORD
+        client.headers["Authorization"] = "Bearer " + PASSWD
         assert client.get("/api/v1/settings/providers").status_code == 200
         assert client.get("/docs").status_code == 404
         assert client.get("http://workspace.example/").status_code == 403
@@ -84,7 +84,7 @@ def test_limits_and_history(monkeypatch):
         record_inspection("test", str(n))
     assert len(recent_inspections(50)) == 10
     with TestClient(create_app(production(request_limit=10)), base_url=ORIGIN) as client:
-        client.headers["Authorization"] = "Bearer " + PASSWORD
+        client.headers["Authorization"] = "Bearer " + PASSWD
         for _ in range(10):
             assert client.get("/api/v1/history").status_code == 200
         result = client.get("/api/v1/history")

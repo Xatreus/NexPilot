@@ -27,7 +27,9 @@ def test_public_cli():
     assert result.exit_code == 0
     assert "app/api.py" in json.loads(result.stdout)["answer"]
     result = runner.invoke(app, ["inspect"])
-    assert "app/main.py" in json.loads(result.stdout)["indexed_files"]
+    assert {"app/main.py", "tests/test_production.py"} <= set(
+        json.loads(result.stdout)["indexed_files"]
+    )
 
 
 @pytest.mark.parametrize(
