@@ -18,9 +18,19 @@ from app.models import (
     InspectionRecord,
     PlanRequest,
     Proposal,
+    ProviderId,
     RepositoryInspectRequest,
     RepositoryReport,
     SnapshotId,
+)
+from app.providers import (
+    KeyInput,
+    ProviderInfo,
+    Verification,
+    generate,
+    provider_info,
+    remove_key,
+    save_key,
 )
 from app.repository import inspect_repository, local_snapshot, snapshot
 from app.services import create_plan
@@ -39,7 +49,7 @@ def log(kind, subject):
 def health() -> HealthResponse:
     settings = get_settings()
     return HealthResponse(
-        model_configured=bool(settings.openrouter_api_key),
+        model_configured=any(item.source != "none" for item in provider_info()),
         github_configured=bool(settings.github_token),
     )
 
@@ -98,3 +108,23 @@ def inspection_history(limit: Annotated[int, Query(ge=1, le=100)] = 10) -> list[
 @router.delete("/history", status_code=204)
 def forget():
     clear_history()
+
+
+@router.get("/settings/providers")
+def providers() -> list[ProviderInfo]:
+    return provider_info()
+
+
+@router.post("/settings/providers/{name}", status_code=204)
+def store_provider(name: ProviderId, details: KeyInput):
+    save_key(name, details)
+
+
+@router.delete("/settings/providers/{name}", status_code=204)
+def delete_provider(name: ProviderId):
+    remove_key(name)
+
+
+@router.post("/settings/providers/{name}/test")
+async def verify_provider(name: ProviderId, details: KeyInput | None = None) -> Verification:
+    return await generate(name, 'Respond with {"status":"ok"}.', {}, Verification, details)

@@ -1,6 +1,9 @@
 # NexPilot roadmap
 
-## Available in 0.5
+## Available in 0.6
+
+- Manage encrypted provider credentials and test connections in Settings.
+- Run one private workspace behind an HTTPS gateway with authentication, limits and readiness checks.
 
 - Inspect public GitHub projects at a fixed revision, map source and delivery files, and review bounded workflow history.
 - Ask questions with local retrieval and optional model synthesis. Follow citations into the source.

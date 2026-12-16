@@ -54,6 +54,7 @@ async def propose(request: EditRequest):
             "once) and replacement (new substring). Preserve indentation. Do not add secrets.",
             {"task": request.instruction, "path": request.path, "source": before},
             Replacement,
+            request.provider,
         )
         if not result or before.count(result.original) != 1:
             raise SourceError(

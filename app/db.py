@@ -3,7 +3,7 @@
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import DateTime, Integer, String, create_engine, delete, func, select
+from sqlalchemy import DateTime, Integer, LargeBinary, String, create_engine, delete, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from app.config import get_settings
@@ -11,6 +11,12 @@ from app.config import get_settings
 
 class Base(DeclarativeBase):
     pass
+
+
+class Credential(Base):
+    __tablename__ = "provider_credentials"
+    provider: Mapped[str] = mapped_column(String(32), primary_key=True)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
 
 
 class Inspection(Base):
@@ -46,6 +52,15 @@ def record_inspection(kind: str, subject: str) -> None:
         subject = "[Sensitive text omitted]"
     with SessionLocal() as session:
         session.add(Inspection(kind=kind, subject=subject[:500]))
+        session.flush()
+        cutoff = session.scalar(
+            select(Inspection.id)
+            .order_by(Inspection.id.desc())
+            .offset(get_settings().history_limit)
+            .limit(1)
+        )
+        if cutoff is not None:
+            session.execute(delete(Inspection).where(Inspection.id <= cutoff))
         session.commit()
 
 

@@ -70,8 +70,10 @@ EXCLUDED = {
     "fixtures",
 }
 SECRET = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY|(?:gh[pousr]_|github_pat_|sk-(?:or-v1-)?)[\w-]{16,}"
-    r"|AKIA[A-Z0-9]{16}|(?:password|secret|api[_-]?key|token)['\"]?\s*[:=]\s*['\"]?[\w+/=-]{8,}"
+    r"(?:gsk_|nvapi-|AIza)[\w-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY|"
+    r"(?:gh[pousr]_|github_pat_|sk-(?:or-v1-)?)[\w-]{16,}"
+    r"|AKIA[A-Z0-9]{16}|(?:password|secret|api[_-]?key|token)['\"]?\s*[:=]\s*"
+    r"(?!SecretStr\b|settings\.)(?:['\"]?[\w+/=-]{8,})"
     r"|://[^/\s:]+:[^/\s@]+@",
     re.I,
 )
@@ -369,7 +371,7 @@ def local_snapshot() -> Snapshot:
         if text:
             texts[path] = text
     return assemble(
-        "Xatreus/NexPilot",
+        "NexPilot",
         digest.hexdigest(),
         paths,
         texts,

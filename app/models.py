@@ -5,7 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, model_validator
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
+ProviderId = Literal["gemini", "groq", "zai", "nvidia", "cloudflare", "openrouter"]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 SnapshotId = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
 
@@ -34,6 +35,7 @@ class PlanRequest(SourceRequest):
     task: str = Field(min_length=8, max_length=4000)
     context: str | None = Field(default=None, max_length=8000)
     use_model: bool = False
+    provider: ProviderId = "openrouter"
 
 
 class PlanStep(BaseModel):
@@ -57,7 +59,7 @@ class EngineeringPlan(BaseModel):
     steps: list[PlanStep] = Field(min_length=1, max_length=15)
     risks: list[Text] = Field(min_length=1, max_length=12)
     acceptance_criteria: list[Text] = Field(min_length=1, max_length=15)
-    generated_by: Literal["deterministic", "openrouter"] = "deterministic"
+    generated_by: Literal["deterministic"] | ProviderId = "deterministic"
     repository: str | None = None
     sources: list[Citation] = Field(default_factory=list)
     warning: str | None = None
@@ -110,12 +112,13 @@ class AskRequest(BaseModel):
     snapshot_id: SnapshotId
     question: str = Field(min_length=3, max_length=1000)
     use_model: bool = False
+    provider: ProviderId = "openrouter"
 
 
 class Answer(BaseModel):
     answer: str
     sources: list[Citation]
-    generated_by: Literal["local", "openrouter"] = "local"
+    generated_by: Literal["local"] | ProviderId = "local"
     warning: str | None = None
 
 
@@ -125,6 +128,7 @@ class EditRequest(BaseModel):
     # An editor submits a full proposed file. The model returns a single exact edit.
     content: str | None = Field(default=None, max_length=80000)
     instruction: Text | None = None
+    provider: ProviderId = "openrouter"
 
     @model_validator(mode="after")
     def one_edit(self):

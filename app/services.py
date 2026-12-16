@@ -3,7 +3,7 @@
 import re
 
 from app.agent import complete, evidence, retrieve
-from app.config import get_settings
+from app.config import get_settings as get_settings
 from app.models import EngineeringPlan, PlanRequest, PlanStep
 from app.repository import (
     RepositoryInputError as RepositoryInputError,
@@ -163,7 +163,7 @@ def deterministic_plan(request: PlanRequest, snap: Snapshot | None = None) -> En
     return EngineeringPlan(
         title=task[:120],
         summary=(
-            f"Plan for {report.repository} at {report.revision[:8]}. "
+            f"Plan for {report.repository.split('/')[-1]} at {report.revision[:8]}. "
             if report
             else "Task-only plan. "
         )
@@ -195,29 +195,29 @@ async def create_plan(request: PlanRequest) -> EngineeringPlan:
     base = deterministic_plan(request, snap)
     if not request.use_model:
         return base
-    if get_settings().openrouter_api_key:
-        result = await complete(
-            "Plan the task. Include title, summary, assumptions, risks and acceptance_criteria "
-            "(arrays of strings for the last three), steps (objects with title, details and "
-            "category inspect/design/implement/test/deliver/operate). Include implementation "
-            "and verification. Cite only supplied paths.",
-            {
-                "task": request.task,
-                "context": request.context,
+    result = await complete(
+        "Plan the task. Include title, summary, assumptions, risks and acceptance_criteria "
+        "(arrays of strings for the last three), steps (objects with title, details and "
+        "category inspect/design/implement/test/deliver/operate). Include implementation "
+        "and verification. Cite only supplied paths.",
+        {
+            "task": request.task,
+            "context": request.context,
+            "repository": base.repository,
+            "sources": evidence(base.sources),
+            "baseline": [s.details for s in base.steps],
+        },
+        EngineeringPlan,
+        request.provider,
+    )
+    if result and {"implement", "test"} <= {s.category for s in result.steps}:
+        return result.model_copy(
+            update={
+                "generated_by": request.provider,
+                "sources": base.sources,
                 "repository": base.repository,
-                "sources": evidence(base.sources),
-                "baseline": [s.details for s in base.steps],
-            },
-            EngineeringPlan,
+                "warning": None,
+            }
         )
-        if result and {"implement", "test"} <= {s.category for s in result.steps}:
-            return result.model_copy(
-                update={
-                    "generated_by": "openrouter",
-                    "sources": base.sources,
-                    "repository": base.repository,
-                    "warning": None,
-                }
-            )
     base.warning = "The model was unavailable or returned an incomplete plan. Using local planning."
     return base

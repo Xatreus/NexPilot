@@ -11,7 +11,7 @@ import typer
 from app import terminal
 from app.agent import ask as answer
 from app.db import init_db, recent_inspections
-from app.models import AskRequest, PlanRequest
+from app.models import AskRequest, PlanRequest, ProviderId
 from app.repository import SourceError, github_snapshot, local_snapshot
 from app.services import create_plan
 
@@ -32,9 +32,17 @@ def handle_errors(fn):
 
 @app.command()
 @handle_errors
-def plan(task: str, repo: str | None = None, context: str | None = None, model: bool = False):
+def plan(
+    task: str,
+    repo: str | None = None,
+    context: str | None = None,
+    model: bool = False,
+    provider: ProviderId = "openrouter",
+):
     """Plan an engineering task. Use --repo with a public GitHub URL."""
-    request = PlanRequest(task=task, repository_url=repo, context=context, use_model=model)
+    request = PlanRequest(
+        task=task, repository_url=repo, context=context, use_model=model, provider=provider
+    )
     typer.echo(asyncio.run(create_plan(request)).model_dump_json(indent=2))
 
 
@@ -48,10 +56,14 @@ def inspect(repo: Annotated[str | None, typer.Argument()] = None, index: bool = 
 
 @app.command()
 @handle_errors
-def ask(question: str, repo: str | None = None, model: bool = False):
+def ask(
+    question: str, repo: str | None = None, model: bool = False, provider: ProviderId = "openrouter"
+):
     """Find a cited answer in the repository or the NexPilot example."""
     snap = asyncio.run(github_snapshot(repo)) if repo else local_snapshot()
-    request = AskRequest(question=question, snapshot_id=snap.report.snapshot_id, use_model=model)
+    request = AskRequest(
+        question=question, snapshot_id=snap.report.snapshot_id, use_model=model, provider=provider
+    )
     typer.echo(asyncio.run(answer(request)).model_dump_json(indent=2))
 
 

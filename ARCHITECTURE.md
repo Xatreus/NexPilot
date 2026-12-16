@@ -1,6 +1,8 @@
 # NexPilot architecture
 
-The dashboard and Typer CLI share Python services. FastAPI exposes read-only repository operations, model requests, proposal previews and a local activity log. The browser never receives provider keys. Only the separate terminal commands can modify a checkout or invoke Docker.
+The dashboard and Typer CLI share Python services. FastAPI exposes repository operations, model requests, proposal previews, encrypted credential management and activity. Only separate terminal commands modify a checkout or invoke Docker.
+
+The browser can submit a new provider key, replace it or remove it. Reads return provider metadata only. Stored keys use Fernet with a separate encryption key. The server maps a fixed provider ID to a model and destination. Connection tests use an isolated prompt. Production uses one authenticated owner and a trusted reverse proxy. See [Deployment](DEPLOYMENT.md).
 
 ## Repository snapshots
 

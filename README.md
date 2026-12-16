@@ -24,7 +24,7 @@ Open [the workspace](http://127.0.0.1:8000) or [the API docs](http://127.0.0.1:8
 ## Try a complete review
 
 1. Select **How does CI work?**. Expand the cited workflow excerpt and follow its path into the file viewer.
-2. Choose **Open repository** and supply a public URL such as `https://github.com/Xatreus/NexPilot`. The report maps the default branch at one commit. Its six delivery checks show file presence. Expand a row for paths, recommendations and configuration details.
+2. Choose **Open repository** and supply a public URL such as `https://github.com/fastapi/fastapi`. The report maps the default branch at one commit. Its six delivery checks show file presence. Expand a row for paths, recommendations and configuration details.
 3. Open **CI runs** for recent Actions results and failed jobs. Choose **Plan a fix** on a failure, or enter a task in **Planner**. Include constraints, check off steps and download the plan as Markdown.
 4. In **File explorer**, filter paths and select an indexed file. Choose **Edit proposal**, edit the text and preview the diff. You can also request an exact replacement from a configured model.
 5. Download the **Review bundle** to a location outside your target checkout. From the root of a clean, trusted Git checkout matching the inspected revision, run
@@ -38,29 +38,38 @@ The CLI checks the tracked file, digest and diff. It displays the patch again an
 ## Terminal
 
 ```sh
-nexpilot inspect https://github.com/Xatreus/NexPilot
+nexpilot inspect https://github.com/fastapi/fastapi
 nexpilot ask "Where is activity stored?"
-nexpilot ask "Which jobs run tests?" --repo https://github.com/Xatreus/NexPilot
+nexpilot ask "Which jobs run tests?" --repo https://github.com/fastapi/fastapi
 nexpilot plan "Add API rate limiting and cover the window reset" --context "Keep anonymous reads"
-nexpilot plan "Improve deployment checks" --repo https://github.com/Xatreus/NexPilot
+nexpilot plan "Improve deployment checks" --repo https://github.com/fastapi/fastapi
 nexpilot history
 ```
 
 Omit the URL from `inspect` or `ask` to use the installed example. Add `--no-index` to a GitHub inspection to skip file contents. An unscoped `plan` uses just the task and constraints. `python -m app.cli` supports the same commands.
 
-## Optional model assistance
+## AI mode
 
-Copy `.env.example` to `.env` in the directory where you run NexPilot. Keep credentials out of Git.
+Go to **Settings**, choose a provider, enter a key and optionally test the connection. Cloudflare also needs its account ID. A connection test sends only a fixed prompt. Save to enable AI mode for the tab. Switch back to local mode at any time. Saved credentials are encrypted server-side. Removing a saved key leaves any server-managed credential intact.
 
-| Setting | Behavior |
-| --- | --- |
-| `GITHUB_TOKEN` | Optional read-only GitHub access for rate limits. Private repositories are rejected. |
-| `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` | Configure a chat model that supports JSON responses. Select a model and check its price before use. |
-| `OPENROUTER_BASE_URL` | Defaults to the OpenRouter API. Use only a provider you trust. |
-| `DATABASE_URL` | Defaults to `sqlite:///./data/nexpilot.db`. Use an absolute URL for shared CLI and dashboard history across directories. |
-| `REQUEST_TIMEOUT_SECONDS` | Per-request timeout, default 12 seconds. |
+| Provider | CLI identifier | Model | Provider terms |
+| --- | --- | --- | --- |
+| Google Gemini | `gemini` | `gemini-4-hydrogen` | [Pricing and eligibility](https://ai.google.dev/gemini-api/docs/pricing) |
+| Groq | `groq` | `openai/gpt-oss-120b` | [Plan limits](https://console.groq.com/docs/rate-limits) |
+| Z.ai | `zai` | `glm-4.7-flash` | [API pricing](https://docs.z.ai/guides/overview/pricing) |
+| NVIDIA | `nvidia` | `meta/llama-3.3-70b-instruct` | [Endpoint terms](https://build.nvidia.com/meta/llama-3_3-70b-instruct) |
+| Cloudflare Workers AI | `cloudflare` | `@cf/google/gemma-4-26b-a4b-it` | [Daily allowance](https://developers.cloudflare.com/workers-ai/platform/pricing/) |
+| OpenRouter | `openrouter` | `openrouter/free` | [Model routing](https://openrouter.ai/openrouter/free) |
 
-Restart after configuration. Enable the provider in **Settings**, pass `--model` to `ask` or `plan`, or send `use_model: true` in the API. Local mode extracts relevant declarations, commands and passages and uses task-specific plans. Model mode sends task text and selected excerpts to the provider. A model edit sends the selected file. Invalid answers and plans fall back to local results. Invalid edits stop with an error.
+Eligibility, usage limits and permitted uses depend on your account and region. Confirm provider terms before production use. AI mode sends your task and selected evidence to the chosen provider. An edit sends the selected file. A provider failure falls back to local answers and plans. Edits fail closed. NexPilot never sends a failed request to another provider.
+
+Use `nexpilot ask "How does CI work?" --model --provider groq` or add `--model --provider gemini` to a plan. The CLI must use the same database and encryption key as the dashboard. API requests use `use_model: true` and the optional `provider` identifier. Model edit requests pass an instruction and a provider.
+
+Copy .env.example to .env for server settings. GITHUB_TOKEN is optional for public repository reads. The existing OPENROUTER_API_KEY, OPENROUTER_MODEL and OPENROUTER_BASE_URL settings supply a fallback when no OpenRouter key is saved in Settings. The default database is sqlite:///./data/nexpilot.db. Use an absolute DATABASE_URL when running from different directories.
+
+## Production deployment
+
+Follow [the deployment guide](DEPLOYMENT.md) for the authenticated, single-owner Docker Compose profile with an HTTPS gateway. The default development server below is local only.
 
 ## Isolated checks
 

@@ -9,7 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import agent, repository
-from app.main import app
+from app.config import get_settings
+from app.main import create_app
 from app.models import AskRequest
 from app.repository import SourceError, assemble, github_snapshot, read_text
 
@@ -90,7 +91,7 @@ def mock_git(monkeypatch):
 
 
 def test_inspect_answer_and_plan(mock_git):
-    with TestClient(app) as client:
+    with TestClient(create_app(get_settings())) as client:
         response = client.post("/api/v1/repositories/inspect", json={"repository_url": URL})
         assert response.status_code == 200
         report = response.json()
@@ -137,7 +138,7 @@ def test_inspect_answer_and_plan(mock_git):
 
 
 def test_url_planner_and_metadata_only(mock_git):
-    with TestClient(app) as client:
+    with TestClient(create_app(get_settings())) as client:
         report = client.post(
             "/api/v1/repositories/inspect", json={"repository_url": URL, "index": False}
         ).json()
@@ -170,7 +171,7 @@ def test_fail_closed(monkeypatch, status, metadata, expected):
 
 
 def test_snapshot_is_immutable_and_expires(monkeypatch):
-    with TestClient(app) as client:
+    with TestClient(create_app(get_settings())) as client:
         report = client.get("/api/v1/repositories/example").json()
         key = report["snapshot_id"]
         endpoint = f"/api/v1/repositories/{key}/source"
@@ -224,7 +225,7 @@ def test_model_opt_in_validates_and_falls_back(monkeypatch):
     )
     snap = assemble("org/repo", SHA, ["README.md"], {"README.md": "unique line\n"})
     key = snap.report.snapshot_id
-    with TestClient(app) as client:
+    with TestClient(create_app(get_settings())) as client:
         data = {"snapshot_id": key, "question": "unique line"}
         assert client.post("/api/v1/ask", json=data).json()["generated_by"] == "local"
         data["use_model"] = True
@@ -237,7 +238,7 @@ def test_model_opt_in_validates_and_falls_back(monkeypatch):
 
 
 def test_cross_origin_and_input_limits():
-    with TestClient(app) as client:
+    with TestClient(create_app(get_settings())) as client:
         assert client.post("/api/v1/plans", json={"task": " " * 20}).status_code == 422
         assert (
             client.post(

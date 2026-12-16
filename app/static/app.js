@@ -51,6 +51,7 @@ const state = {
   repo: null,
   health: {},
   useModel: false,
+  provider: "",
   question: "",
   task: "",
   context: "",
@@ -168,15 +169,102 @@ function connect(value = "") {
     <hr>${btn("example","Open local NexPilot source","repo","text")}`);
 }
 
-function settings() {
-  dialog("Workspace settings", `<h3>Model provider</h3>
-    <label class="check"><input id="model" type="checkbox" ${state.useModel?"checked":""} ${state.health.model_configured?"":"disabled"}> Use OpenRouter for answers and plans</label>
-    <p>${state.health.model_configured?"When enabled, your prompt and selected excerpts go to the configured provider. Model edits send the chosen file.":"To enable model assistance, set OPENROUTER_API_KEY and OPENROUTER_MODEL in .env and restart NexPilot."}</p>
-    <hr><h3>GitHub access</h3>
-    <p>${state.health.github_configured?"A server token is configured. Only public repositories are supported.":"Using public access. For higher rate limits, set GITHUB_TOKEN in .env and restart."}</p>
-    <h3>Local data</h3><p>Activity contains task and question text. Clear it from Activity. This tab remembers the repository and your latest checklist until you switch repositories or end the session.</p>
-    <button class="primary wide" data-action="close">Done</button>`);
+function displayRepo(r) {
+  return r.repository.split("/").pop();
 }
+
+function selectMode(provider) {
+  state.provider = provider || "";
+  state.useModel = Boolean(provider);
+  if(provider) sessionStorage.setItem("ai-provider",provider);
+  else sessionStorage.removeItem("ai-provider");
+  render();
+}
+
+async function settings(selected="", message="") {
+  const items = await api("settings/providers");
+  const chosen = selected || state.provider || items.find(p=>p.source!=="none")?.id;
+  const current = items.find(p=>p.id===chosen) || items[0];
+  const enabled = state.provider === current.id;
+  const stored = current.source !== "none";
+  dialog("Settings", `<section class="config">
+    <div class="row"><h3>${icon("spark")} AI mode</h3>
+      <label class="switcher"><input type="checkbox" id="ai-mode" aria-label="Use AI mode" ${state.useModel?"checked":""}><span></span></label>
+    </div>
+    <p>AI mode sends prompts and selected code to your provider. Edits include the chosen file.</p>
+    <form id="provider-settings" autocomplete="off">
+      <label>Provider<select name="provider" id="provider">${items.map(p=>
+        `<option value="${esc(p.id)}" ${p.id===current.id?"selected":""}>${esc(p.name)}${p.id===state.provider?" · Active":p.source!=="none"?" · Saved":""}</option>`
+      ).join("")}</select></label>
+      <div class="provider-info"><code>${esc(current.model)}</code>
+        <small class="${stored?"pass":""}">${current.source==="environment"?"Server key":stored?"Key saved":"No key"}</small></div>
+      ${current.needs_account?'<label>Account ID<input name="account" autocomplete="off" maxlength="32" placeholder="32-character account ID"></label>':""}
+      <label>${stored?"Replace API key":"API key"}<input id="api-key" type="password" autocomplete="new-password" maxlength="1024" spellcheck="false" autocapitalize="none" placeholder="${stored?"Leave blank to keep the current key":"Paste API key"}"></label>
+      <small>Keys are encrypted on this server. Test sends a short prompt without repository data.</small>
+      <div class="row controls"><button class="btn" value="test" type="submit">Test connection</button>
+      ${current.source==="saved"?'<button class="remove" value="remove" type="submit">Remove key</button>':""}</div>
+      <div class="error" role="status">${message?`<p class="pass">${esc(message)}</p>`:""}</div>
+      <button class="primary wide" value="save" type="submit">${enabled?"Save changes":stored?"Use for AI mode":"Save key and enable AI mode"}</button>
+    </form>
+    <details><summary>Workspace data ${icon("down")}</summary>
+      <p>GitHub access is read-only. Activity stores your tasks and questions. Clear it from Activity. This tab keeps your current checklist.</p>
+    </details>
+  </section>`);
+  const form=$("#provider-settings");
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    event.stopPropagation();
+    if(form.hasAttribute("aria-busy")) return;
+    const action=event.submitter?.value || "save";
+    const apiKey=$("#api-key").value.trim();
+    const account=form.elements.namedItem("account")?.value.trim();
+    const payload=apiKey?{api_key:apiKey,account_id:account||null}:null;
+    const path="settings/providers/"+current.id;
+    const status=form.querySelector(".error");
+    if(action!=="remove" && !apiKey && (!stored||account)){
+      status.innerHTML=warn("Enter an API key first.");
+      return;
+    }
+    if(action==="remove" && !confirm("Remove the saved key for this provider?"))return;
+    status.innerHTML="";
+    form.setAttribute("aria-busy","true");
+    const controls=[...modal.querySelectorAll("button,input,select")];
+    controls.forEach(el=>el.disabled=true);
+    try{
+      if(action==="test"){
+        await api(path+"/test",payload,"POST");
+        status.innerHTML='<p class="pass">Connection verified.</p>';
+      }else if(action==="remove"){
+        await api(path,null,"DELETE");
+        if(enabled)selectMode("");
+        if(modal.open)await settings(current.id,"Key removed.");
+      }else{
+        if(payload)await api(path,payload);
+        selectMode(current.id);
+        modal.close();
+        toast("AI mode enabled.");
+      }
+    }catch(error){status.innerHTML=warn(error.message);}
+    finally{
+      form.removeAttribute("aria-busy");
+      controls.forEach(el=>el.disabled=false);
+    }
+  });
+  $("#provider").addEventListener("change",e=>{
+    $("#api-key").value="";
+    settings(e.target.value).catch(err=>toast(err.message));
+  });
+  $("#ai-mode").addEventListener("change",e=>{
+    if(e.target.checked && !stored){
+      e.target.checked=false;
+      form.querySelector(".error").innerHTML=warn("Add a key to enable AI mode.");
+      $("#api-key").focus();return;
+    }
+    selectMode(e.target.checked?current.id:"");
+    modal.close();
+  });
+}
+
 async function openRepo(url = "", index = true, id = "") {
   const serial = ++requestId;
   try {
@@ -213,7 +301,7 @@ async function openRepo(url = "", index = true, id = "") {
       id: r.snapshot_id
     }));
     $("#switch").innerHTML =
-      `${icon("repo")}<strong>${esc(r.repository.split("/")[1])}</strong>${icon("arrows")}`;
+      `${icon("repo")}<strong>${esc(displayRepo(r))}</strong>${icon("arrows")}`;
     modal.close();
     if (!id && location.hash && state.repo && main.dataset.loaded) go("overview");
     else render();
@@ -225,12 +313,12 @@ async function openRepo(url = "", index = true, id = "") {
 }
 
 function hero(r) {
-  const [owner, repo] = r.repository.split("/");
+  const repo = displayRepo(r);
   return `<section class="hero">
     <div class="illustration"></div>
     <div class="hero-content">
       <div class="eyebrow">${icon("repo")} ${r.url?"Public repository":"Local snapshot"}</div>
-      <h1><span>${esc(owner)} /</span> ${esc(repo)}</h1>
+      <h1>${esc(repo)}</h1>
       <p>${esc(r.description||"Public GitHub repository")}</p>
       <div class="meta">
         <span>${icon("branch")}${esc(r.default_branch||"Local source")}</span>
@@ -252,7 +340,7 @@ function composer(plan = false) {
   return `<form id="${plan?"plan":"ask"}" class="composer">
     <textarea name="${plan?"task":"question"}" aria-label="${plan?"Task":"Question"}" rows="${plan?4:2}" required minlength="${plan?8:3}" maxlength="${plan?4000:1000}" placeholder="${plan?"Describe what you want to build or fix…":"Ask about your codebase, CI workflows, or deployment…"}">${esc(value)}</textarea>
     ${plan?`<details ${state.context?"open":""}><summary>Add constraints or context</summary><textarea name="context" rows="2" maxlength="8000" placeholder="Compatibility, performance, rollout…">${esc(state.context)}</textarea></details>`:""}
-    <div class="row"><button class="mode" type="button" data-action="settings">${icon("box")}${state.useModel?"OpenRouter":"Local mode"} ${icon("down")}</button>
+    <div class="row"><button class="mode" type="button" data-action="settings">${icon("box")}${state.useModel?"AI mode":"Local mode"} ${icon("down")}</button>
       <span class="spacer"></span><small class="hint">${plan?"Ctrl + Enter":"Enter"}</small>
       <button class="primary send" aria-label="${plan?"Generate plan":"Ask NexPilot"}">${plan?"Generate plan ":""}${icon("up")}</button></div>
     <div class="error"></div></form>`;
@@ -301,8 +389,8 @@ function refs(sources) {
 function answers() {
   const a = state.answer;
   return title("Ask NexPilot",
-      `Search ${state.repo.indexed_files.length} indexed files in ${state.repo.repository}.`) + composer() +
-    (a ? `<section class="card result"><div class="row"><h2>${icon("spark")}${a.generated_by==="local"?"Source matches":"OpenRouter"}</h2>${btn("copy","Copy","copy","text")}</div>
+      `Search ${state.repo.indexed_files.length} indexed files in ${displayRepo(state.repo)}.`) + composer() +
+    (a ? `<section class="card result"><div class="row"><h2>${icon("spark")}${a.generated_by==="local"?"Source matches":"AI mode"}</h2>${btn("copy","Copy","copy","text")}</div>
       ${warn(a.warning)}<p class="prose">${esc(a.answer)}</p>${refs(a.sources)}
       ${btn("from-answer","Use in a plan","list")}</section>` :
       `<div class="suggestions">${suggestions.slice(0,2).map(([ic,l],i)=>btn("suggest",l,ic,"chip",i)).join("")}</div>`
@@ -311,10 +399,10 @@ function answers() {
 
 function planner() {
   const p = state.plan;
-  return title("Engineering planner", `Build a task checklist for ${state.repo.repository}.`) + composer(true) +
+  return title("Engineering planner", `Build a task checklist for ${displayRepo(state.repo)}.`) + composer(true) +
     (p ? `<section class="card result"><div class="row"><h2>${esc(p.title)}</h2>${btn("export","Markdown","download")}</div>
-      ${warn(p.warning)}<p>${esc(p.summary)}</p>
-      <div class="row"><span class="tag">${esc(p.generated_by)}</span><small id="progress">${state.done.size} / ${p.steps.length} complete</small></div>
+      ${warn(p.warning)}<p>${esc(p.repository?p.summary.replace(p.repository,displayRepo(state.repo)):p.summary)}</p>
+      <div class="row"><span class="tag">${p.generated_by==="deterministic"?"Local mode":"AI mode"}</span><small id="progress">${state.done.size} / ${p.steps.length} complete</small></div>
       ${p.steps.map((s,i)=>`<label class="step"><input type="checkbox" data-step="${i}" ${state.done.has(i)?"checked":""}><span><strong>${esc(s.title)}</strong>${esc(s.details)}</span></label>`).join("")}
       <h3>Risks</h3>${list(p.risks)}<h3>Acceptance criteria</h3>${list(p.acceptance_criteria)}
       <h3>Assumptions</h3>${list(p.assumptions)}${refs(p.sources)}
@@ -397,7 +485,7 @@ async function historyPage() {
   try {
     const events = await api("history?limit=50");
     target.innerHTML = events.map(x =>
-        `<div class="event"><span class="tag">${esc(x.kind)}</span><span>${esc(x.subject)}</span><small>${when(x.created_at)}</small>${["plan","question","repository"].includes(x.kind)&&!x.subject.startsWith("[Sensitive")?btn("reopen-"+x.kind,"Reuse","arrow","text",x.subject):""}</div>`
+        `<div class="event"><span class="tag">${esc(x.kind)}</span><span>${esc(["preview","repository"].includes(x.kind)?x.subject.replace(/^[^/]+\//,""):x.subject)}</span><small>${when(x.created_at)}</small>${["plan","question","repository"].includes(x.kind)&&!x.subject.startsWith("[Sensitive")?btn("reopen-"+x.kind,"Reuse","arrow","text",x.subject):""}</div>`
         ).join("") ||
       note("Your inspections, questions, plans and checks will appear here.");
   } catch (e) {
@@ -476,7 +564,7 @@ async function handle(action, value, el) {
     case "reopen-repository":
       return connect("https://github.com/" + value);
     case "live":
-      return connect("https://github.com/" + r.repository);
+      return connect();
     case "close":
       return modal.close();
     case "settings":
@@ -584,11 +672,6 @@ document.addEventListener("change", e => {
     setFile(t.value);
     render();
   }
-  if (t.id === "model") {
-    state.useModel = t.checked;
-    modal.close();
-    render();
-  }
   if (t.hasAttribute("data-step")) {
     const i = Number(t.dataset.step);
     if (t.checked) state.done.add(i);
@@ -619,7 +702,8 @@ document.addEventListener("submit", async e => {
   try {
     const payload = {
       snapshot_id: r?.snapshot_id,
-      use_model: state.useModel
+      use_model: state.useModel,
+      ...(state.useModel?{provider:state.provider}:{})
     };
     if (f.id === "connect") await openRepo(data.get("url").trim(), data.has("index"));
     if (f.id === "ask") {
@@ -655,6 +739,7 @@ document.addEventListener("submit", async e => {
         snapshot_id: r.snapshot_id,
         path: state.path,
         ...(ai ? {
+          provider: state.provider,
           instruction: data.get("instruction")
         } : {
           content: data.get("draft")
@@ -675,7 +760,10 @@ document.addEventListener("submit", async e => {
     controls.forEach(c => c.disabled = false);
   }
 });
-modal.addEventListener("close", () => modal.classList.remove("reader"));
+modal.addEventListener("close", () => {
+  modal.classList.remove("reader");
+  if(!modal.open)modal.replaceChildren();
+});
 window.addEventListener("hashchange", render);
 async function boot() {
   try {
@@ -683,6 +771,10 @@ async function boot() {
     $("#health").className = "online";
     $("#health").textContent = "API online";
     $("#version").textContent = "NexPilot v" + state.health.version;
+    const active = sessionStorage.getItem("ai-provider");
+    if(active && (await api("settings/providers")).some(p=>p.id===active && p.source!=="none")){
+      state.provider=active; state.useModel=true;
+    }
     const saved = JSON.parse(sessionStorage.getItem("source") || "{}");
     await openRepo(saved.url, saved.index, saved.id);
   } catch (err) {

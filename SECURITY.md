@@ -1,6 +1,8 @@
 # Security and privacy
 
-Run NexPilot on loopback for a single trusted local user. The API has no user authentication or tenant isolation. Keep the Docker port bound to 127.0.0.1. Avoid exposing the service through a tunnel or public reverse proxy.
+Use the development server only on loopback on a trusted device. The [production profile](DEPLOYMENT.md) requires an HTTPS origin, a random workspace password and an independent Fernet encryption key. All logged-in clients share one owner's history, credentials and cache.
+
+Provider keys are encrypted before they enter the database. In local mode the fallback key lives in data/provider.key. Protect the entire directory with local account permissions. Anyone with both the database and its key can recover credentials. Production requires the key from outside the database volume. Avoid sharing your environment or logging request bodies.
 
 - GitHub access is read-only and limited to public repositories. Public source, descriptions, workflow steps, filenames and model output may contain misleading instructions. Treat them as untrusted data.
 - File filters exclude hidden paths outside .github, common secret names, some credential patterns, large files and binaries. Filters can miss sensitive text. Use metadata-only inspection when appropriate. Never submit secrets.
