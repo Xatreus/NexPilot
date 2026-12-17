@@ -407,8 +407,14 @@ async def fetch(client, url, limit=512000, **kwargs):
     async with client.stream("GET", url, **kwargs) as response:
         if response.status_code == 404:
             raise SourceError("Check the GitHub URL and repository permissions.", 404)
+        if response.status_code == 401:
+            raise SourceError("GitHub rejected the token. Reconnect in Settings.", 403)
         if response.status_code in {403, 429}:
-            raise SourceError("GitHub denied access or reached its rate limit. Retry later.", 429)
+            raise SourceError(
+                "GitHub denied access or reached its rate limit. Check repository permissions, "
+                "connect a GitHub account in Settings, or import a local checkout.",
+                429,
+            )
         if response.status_code == 409:
             raise SourceError("This repository has no commits yet.", 422)
         response.raise_for_status()
@@ -421,6 +427,31 @@ async def fetch(client, url, limit=512000, **kwargs):
             return bytes(data)
 
         return json.loads(data)
+
+
+async def revision_file(client, repo, sha, path, *, authenticated: bool):
+    """Keep authenticated content on the API. Public raw reads never carry credentials."""
+    encoded = quote(path, safe="/")
+    headers = {"Accept": "application/vnd.github.raw+json"}
+    if not authenticated:
+        try:
+            return await fetch(
+                client,
+                f"https://raw.githubusercontent.com/{repo}/{sha}/{encoded}",
+                limit=MAX_FILE,
+                headers=headers,
+                timeout=5,
+            )
+        except (httpx.HTTPError, SourceError):
+            # Some networks block the raw host but permit api.github.com.
+            pass
+    return await fetch(
+        client,
+        f"https://api.github.com/repos/{repo}/contents/{encoded}",
+        limit=MAX_FILE,
+        headers=headers,
+        params={"ref": sha},
+    )
 
 
 async def workflows(client, base, web, branch, warnings):
@@ -470,7 +501,7 @@ async def github_snapshot(url: str, index=True, access: str | None = None) -> Sn
     warnings = []
     try:
         async with (
-            asyncio.timeout(35),
+            asyncio.timeout(36) as deadline,
             httpx.AsyncClient(
                 timeout=settings.request_timeout_seconds,
                 headers=headers,
@@ -503,30 +534,39 @@ async def github_snapshot(url: str, index=True, access: str | None = None) -> Sn
             }
             paths = list(blobs)[:MAX_TREE]
             candidates = select_files([p for p in paths if 0 < blobs[p].get("size", 0) <= MAX_FILE])
-            semaphore = asyncio.Semaphore(4)
+            semaphore = asyncio.Semaphore(5)
+            texts = {}
+            runs = []
 
             async def download(path):
                 async with semaphore:
                     try:
-                        raw = await fetch(
-                            client,
-                            base + "/contents/" + quote(path, safe="/"),
-                            limit=MAX_FILE,
-                            headers={"Accept": "application/vnd.github.raw+json"},
-                            params={"ref": sha},
+                        raw = await revision_file(
+                            client, repo, sha, path, authenticated=bool(token)
                         )
-                        return read_text(raw)
+                        if text := read_text(raw):
+                            texts[path] = text
                     except (SourceError, httpx.HTTPError):
-                        return None
+                        pass
 
-            runs = await workflows(client, base, web, branch, warnings)
-            texts = {}
-            if index:
-                contents = await asyncio.gather(*(download(p) for p in candidates))
-                texts = {p: t for p, t in zip(candidates, contents, strict=True) if t}
-                if len(texts) < len(candidates):
-                    warnings.append("Some candidate files could not be read or were filtered out.")
-            else:
+            async def load_runs():
+                runs.extend(await workflows(client, base, web, branch, warnings))
+
+            # Optional workflow history and slow individual files should never
+            # discard a valid tree and all the files that did arrive.
+            try:
+                budget = min(12, deadline.when() - asyncio.get_running_loop().time() - 1)
+                async with asyncio.timeout(budget), asyncio.TaskGroup() as pending:
+                    pending.create_task(load_runs())
+                    if index:
+                        for path in candidates:
+                            pending.create_task(download(path))
+            except TimeoutError:
+                warnings.append("Some optional GitHub details timed out. Refresh to retry.")
+            texts = {p: texts[p] for p in candidates if p in texts}
+            if index and len(texts) < len(candidates):
+                warnings.append("Some candidate files could not be read or were filtered out.")
+            if not index:
                 warnings.append("Source indexing is off. Answers and edits require indexed files.")
             return assemble(
                 repo,

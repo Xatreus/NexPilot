@@ -20,7 +20,7 @@ from app.changes import diff, safe_target
 from app.db import owner, record_inspection
 from app.integrations import branch_checks, publish, read_path
 from app.models import ProviderId, SnapshotId
-from app.providers import generate
+from app.providers import ProviderRoute
 from app.repository import SECRET, Snapshot, SourceError, allowed, snapshot
 
 router = APIRouter(prefix="/api/v1/jobs")
@@ -357,7 +357,15 @@ async def agent(snap: Snapshot, job: Job, provider: ProviderId):
     sources = {}
     feedback = ""
     # Respect the smaller per-minute limits on hosted model plans.
+    route = ProviderRoute(provider)
     limit = 14000 if provider == "groq" else 44000
+    history = []
+
+    def instructions(name):
+        guide = GUIDE if name == "groq" else GUIDE + EXAMPLES
+        if sources:
+            guide += " The files in source have already been read. Submit edits now."
+        return guide
 
     async def read(path: str):
         if path not in catalog:
@@ -387,13 +395,10 @@ async def agent(snap: Snapshot, job: Job, provider: ProviderId):
         job.events.append(
             "Selecting files and edits" if not feedback else "Revising the proposed change"
         )
-        instruction = GUIDE if provider == "groq" else GUIDE + EXAMPLES
-        if sources:
-            instruction += " The files in source have already been read. Submit edits now."
-        answer = await generate(
-            provider,
-            instruction,
+        answer = await route.run(
+            instructions,
             {
+                "steps": history,
                 "task": job.task,
                 "files": catalog[: 100 if provider == "groq" else 350],
                 "workflow_failures": [r.failures for r in snap.report.runs if r.failures][:2],
@@ -401,6 +406,10 @@ async def agent(snap: Snapshot, job: Job, provider: ProviderId):
                 "validation": feedback,
             },
             Decision,
+            events=job.events,
+        )
+        history.append(
+            {"action": answer.action, "paths": answer.paths or [e.path for e in answer.edits]}
         )
         try:
             if answer.action == "read":
@@ -418,6 +427,7 @@ async def agent(snap: Snapshot, job: Job, provider: ProviderId):
             if exc.status != 422:
                 raise
             feedback = str(exc)
+            history[-1]["error"] = feedback
             job.events.append("Validation · " + feedback)
     raise SourceError("The agent reached its six-step limit. Narrow the task and retry.", 422)
 

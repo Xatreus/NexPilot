@@ -59,6 +59,7 @@ class ProviderInfo(BaseModel):
     model: str
     source: Literal["saved", "environment", "none"]
     needs_account: bool
+    fallback_rank: int | None = None
 
 
 class Verification(BaseModel):
@@ -99,6 +100,19 @@ def validate_key(name: ProviderId, details: KeyInput):
         raise SourceError("This provider does not require an account ID.", 422)
 
 
+def environment_key(name: ProviderId):
+    if owner.get() != "local":
+        return None
+    settings = get_settings()
+    key = getattr(settings, f"{name}_api_key")
+    if not key:
+        return None
+    account = settings.cloudflare_account_id if name == "cloudflare" else None
+    if name == "cloudflare" and not re.fullmatch(r"[a-fA-F0-9]{32}", account or ""):
+        return None
+    return KeyInput(api_key=key, account_id=account)
+
+
 def provider_info() -> list[ProviderInfo]:
     settings = get_settings()
     with SessionLocal() as session:
@@ -111,17 +125,14 @@ def provider_info() -> list[ProviderInfo]:
         )
     result = []
     for name, spec in PROVIDERS.items():
-        env = (
-            owner.get() == "local"
-            and name == "openrouter"
-            and bool(settings.openrouter_api_key)
-            and scoped(name) not in saved
-        )
+        env = scoped(name) not in saved and environment_key(name) is not None
+        order = settings.backups
         result.append(
             ProviderInfo(
                 id=name,
                 name=spec.label,
-                model=settings.openrouter_model if env else spec.model,
+                model=settings.openrouter_model if env and name == "openrouter" else spec.model,
+                fallback_rank=order.index(name) + 1 if name in order else None,
                 source="saved" if scoped(name) in saved else "environment" if env else "none",
                 needs_account=name == "cloudflare",
             )
@@ -159,10 +170,14 @@ def _credential(name: ProviderId):
         record = session.get(Credential, scoped(name))
     if not record:
         settings = get_settings()
-        if owner.get() == "local" and name == "openrouter" and settings.openrouter_api_key:
-            return Provider(
-                "OpenRouter", settings.openrouter_base_url, settings.openrouter_model
-            ), KeyInput(api_key=settings.openrouter_api_key)
+        details = environment_key(name)
+        if details:
+            validate_key(name, details)
+            if name == "openrouter":
+                return Provider(
+                    "OpenRouter", settings.openrouter_base_url, settings.openrouter_model
+                ), details
+            return PROVIDERS[name], details
         raise SourceError("Add a key in Settings before using AI mode.", 422)
     try:
         data = json.loads(_cipher().decrypt(record.ciphertext))
@@ -206,6 +221,10 @@ def groq_response_format(schema: type[BaseModel]) -> dict:
     }
 
 
+class BlockedInput(SourceError):
+    """A local data-protection check must never cause cross-provider retries."""
+
+
 async def generate(
     name: ProviderId,
     instructions: str,
@@ -214,7 +233,7 @@ async def generate(
     candidate: KeyInput | None = None,
 ):
     if any(SECRET.search(str(data.get(k, ""))) for k in ("task", "context", "question")):
-        raise SourceError("Remove sensitive text before using AI mode.", 422)
+        raise BlockedInput("Remove sensitive text before using AI mode.", 422)
     if candidate is not None:
         validate_key(name, candidate)
         spec, details = PROVIDERS[name], candidate
@@ -275,12 +294,14 @@ async def generate(
                     raise SourceError("The model returned invalid JSON. Try a more focused task.")
                 raise SourceError("Provider rejected the request. Check the model and input size.")
             content = response["choices"][0]["message"]["content"]
-            if not isinstance(content, str) or SECRET.search(content) or key in content:
+            if not isinstance(content, str):
                 raise ValueError
+            if SECRET.search(content) or key in content:
+                raise BlockedInput("The model response contained potentially sensitive text.", 422)
             fenced = re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", content, re.S)
             result = schema.model_validate_json(fenced[1] if fenced else content)
             if key in result.model_dump_json():
-                raise ValueError
+                raise BlockedInput("The model response contained potentially sensitive text.", 422)
             return result
     except (TimeoutError, httpx.TimeoutException) as exc:
         raise SourceError("Model request timed out.", 504) from exc
@@ -288,8 +309,51 @@ async def generate(
         raise SourceError("The provider did not return a usable response.") from exc
 
 
-async def complete(instructions: str, data: dict, schema: type[BaseModel], provider: ProviderId):
+class ProviderRoute:
+    """One request or agent job. A failed provider stays out for the rest of this run."""
+
+    def __init__(self, primary: ProviderId):
+        init_db()
+        ready = {p.id for p in provider_info() if p.source != "none"}
+        self.order = [primary] + [p for p in get_settings().backups if p != primary and p in ready]
+        self.position = 0
+
+    @property
+    def current(self):
+        return self.order[self.position]
+
+    async def run(self, instructions, data, schema, *, accept=None, events=None):
+        # Keep exactly the same evidence and feedback across retries. Only the
+        # model's transport settings, schema hints and credential are provider-specific.
+        deadline = asyncio.get_running_loop().time() + 80
+        while True:
+            remaining = len(self.order) - self.position
+            budget = (deadline - asyncio.get_running_loop().time()) / remaining
+            try:
+                async with asyncio.timeout(budget):
+                    prompt = instructions(self.current) if callable(instructions) else instructions
+                    result = await generate(self.current, prompt, data, schema)
+                    if accept and not accept(result):
+                        raise SourceError("Model response did not match the project context.")
+                    return result
+            except BlockedInput:
+                raise
+            except (SourceError, TimeoutError) as exc:
+                if remaining == 1:
+                    if isinstance(exc, TimeoutError):
+                        raise SourceError("Model request timed out.", 504) from exc
+                    raise
+                self.position += 1
+                if events is not None:
+                    events.append(
+                        "Provider unavailable. Continuing with a backup using the same context."
+                    )
+
+
+async def complete(instructions, data, schema, provider: ProviderId, *, accept=None):
+    route = ProviderRoute(provider)
     try:
-        return await generate(provider, instructions, data, schema)
+        result = await route.run(instructions, data, schema, accept=accept)
+        return result, route.current
     except SourceError:
-        return None
+        return None, None

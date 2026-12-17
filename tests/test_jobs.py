@@ -326,12 +326,10 @@ def test_operator_and_two_independent_users():
 def test_cancel_waiting_agent(client, monkeypatch):
     import asyncio
 
-    from app import jobs
-
     async def wait_for_response(*args):
         await asyncio.sleep(25)
 
-    monkeypatch.setattr(jobs, "generate", wait_for_response)
+    monkeypatch.setattr("app.providers.generate", wait_for_response)
     sid = client.post(FOLDER, json=PROJECT).json()["snapshot_id"]
     job = client.post(
         JOBS, json={"snapshot_id": sid, "task": "Write unit tests", "provider": "groq"}
@@ -450,7 +448,7 @@ def test_github_limit_stops_before_spending_more_model_calls(client, monkeypatch
     load = AsyncMock(side_effect=SourceError("GitHub rate limit reached.", 429))
     model = AsyncMock(return_value=jobs.Decision(action="read", paths=["main.py"]))
     monkeypatch.setattr(jobs, "read_path", load)
-    monkeypatch.setattr(jobs, "generate", model)
+    monkeypatch.setattr("app.providers.generate", model)
     key = client.post(FOLDER, json=PROJECT).json()["snapshot_id"]
     job = run(client, key, "agent", prompt=prompt)
     assert job["status"] == "failed"

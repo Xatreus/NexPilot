@@ -52,10 +52,16 @@ function connect(value = "") {
     <hr>
     ${btn("folder","Choose project folder","folder","btn wide")}
     <input id="folder-upload" type="file" webkitdirectory multiple hidden>
+    ${window.showDirectoryPicker?btn("upload-folder","Upload a read-only copy","folder","text"):""}
     <p>Review the selected text files before uploading them. The agent works on a copy.</p>
     ${state.repo?btn("detach","Disconnect this project","close","text"):""}`);
-  $("#folder-upload").addEventListener("change", e => collectFiles([...e.target.files], null).catch(err => alert(
-    err.message)));
+  $("#folder-upload").addEventListener("change", async e => {
+    const files = [...e.target.files];
+    e.target.value = "";
+    if (!files.length) return;
+    try { await collectFiles(files, null); }
+    catch (err) { toast(err.message); }
+  });
 }
 
 function eligible(path) {
@@ -81,22 +87,25 @@ async function pickFolder() {
     return;
   }
   const items = [];
+  let skipped = 0;
   async function visit(dir, base = "") {
     for await (const [name, handle] of dir.entries()) {
       const path = base + name;
       if (items.length >= 5000) return;
-      if (handle.kind === "directory" && eligible(path + "/index.py")) await visit(handle, path + "/");
-      if (handle.kind === "file" && (eligible(path) || path === "package-lock.json")) items.push({
-        file: await handle.getFile(),
-        path
-      });
+      try {
+        if (handle.kind === "directory" && eligible(path + "/index.py")) await visit(handle, path + "/");
+        if (handle.kind === "file" && (eligible(path) || path === "package-lock.json")) {
+          items.push({file: await handle.getFile(), path});
+        }
+      } catch { skipped++; }
     }
   }
-  await visit(folder);
-  await collectFiles(items, folder);
+  try { await visit(folder); }
+  catch { throw Error("Couldn’t read this folder. Try uploading a read-only copy."); }
+  await collectFiles(items, folder, skipped);
 }
 
-async function collectFiles(items, folder) {
+async function collectFiles(items, folder, skipped = 0) {
   const name = folder?.name || items[0]?.webkitRelativePath.split("/")[0] || "Folder";
   const pending = {};
   const hasLockfile = items.some(item => (item.path || item.webkitRelativePath.split("/").slice(1).join("/")) ===
@@ -107,11 +116,12 @@ async function collectFiles(items, folder) {
       path = item.path || file.webkitRelativePath.split("/").slice(1).join("/");
     if (Object.keys(pending).length >= 150) break;
     if (!eligible(path) || file.size > 49152 || !file.size) continue;
-    const value = await file.text();
+    let value;
+    try { value = await file.text(); } catch { skipped++; continue; }
     if (value.split("\n").some(s => s.length > 2000) ||
       /[\x00\ufffd]|-----BEGIN [A-Z ]*PRIVATE KEY|(?:gh[pousr]_|github_pat_|sk-|nvapi-|gsk_|AIza)[\w-]{16,}|(?:password|secret|api[_-]?key|token)['"]?\s*[:=]\s*['"]?[\w+/=-]{8,}/i
       .test(value)) continue;
-    const count = new Blob([JSON.stringify(value)]).size;
+    const count = new Blob([JSON.stringify(path), JSON.stringify(value)]).size + 2;
     if (size + count > 1850000) continue;
     size += count;
     pending[path] = value;
@@ -119,6 +129,8 @@ async function collectFiles(items, folder) {
   const keys = Object.keys(pending);
   dialog("Review folder upload",
     `<p>${esc(name)} · ${keys.length} eligible text files selected for review. Uncheck anything sensitive. Up to 150 small text files are sent to this server.${hasLockfile?" Detected an npm lockfile. Its contents stay local.":""}</p>
+    ${skipped ? warn(`Skipped ${skipped} unreadable items.`) : ""}
+    ${keys.length ? "" : warn("No supported text files found. Select another folder with small, readable source files.")}
     <div class="folder-list">${keys.map((path,i)=>`<label class="check"><input type="checkbox" value="${i}" checked>${esc(path)}</label>`).join("")}</div>
     <p id="folder-error" role="alert"></p><button id="open-folder" class="primary wide" ${keys.length?"":"disabled"}>Connect folder</button>`
     );
@@ -127,17 +139,23 @@ async function collectFiles(items, folder) {
     const files = Object.fromEntries([...modal.querySelectorAll("input:checked")].map(el => [keys[el.value],
       pending[keys[el.value]]
     ]));
+    const status = $("#folder-error");
+    if (!Object.keys(files).length) {
+      status.textContent = "Select at least one file to connect.";
+      return;
+    }
     button.disabled = true;
+    status.textContent = "Indexing selected files…";
     try {
       const report = await api("repositories/folder", {
         name,
         files,
         has_npm_lock: hasLockfile
       });
-      await openRepo("", true, "", report, folder);
+      if (button.isConnected) await openRepo("", true, "", report, folder);
     } catch (err) {
       button.disabled = false;
-      if ($("#folder-error")) $("#folder-error").textContent = err.message;
+      status.textContent = err.message;
     }
   };
 }
@@ -449,6 +467,8 @@ async function actionFor(action, value, el) {
       return newTask();
     case "folder":
       return pickFolder();
+    case "upload-folder":
+      return $("#folder-upload").click();
     case "github":
       return github();
     case "members":
@@ -550,9 +570,12 @@ async function boot() {
       toast("Reconnect your GitHub account in Settings.");
     }
     const active = tabStore.getItem("ai-provider") ?? state.profile.default_provider;
-    if (active && (await api("settings/providers")).some(p => p.id === active && p.source !== "none")) {
-      state.provider = active;
-      state.useModel = true;
+    if (active) {
+      const ready = (await api("settings/providers")).filter(p => p.source !== "none");
+      const selected = ready.find(p => p.id === active) || ready.filter(p => p.fallback_rank)
+        .sort((a, b) => a.fallback_rank - b.fallback_rank)[0];
+      state.provider = selected?.id || "";
+      state.useModel = Boolean(selected);
     }
     const saved = tabStore.read("source");
     if (saved?.id && /^[a-f0-9]{32}$/.test(saved.id)) {

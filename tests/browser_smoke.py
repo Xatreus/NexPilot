@@ -20,6 +20,7 @@ def workspace():
     with tempfile.TemporaryDirectory() as tmp, chdir(tmp), socket.socket() as sock:
         os.environ.update(
             ENVIRONMENT="development",
+            ADMIN_DEFAULT_PROVIDER="",
             DATABASE_URL="sqlite:///./history.db",
             ENCRYPTION_KEY=Fernet.generate_key().decode(),
             GITHUB_TOKEN="",
@@ -91,12 +92,32 @@ def check_workspace(page, origin, project):
     page.press("#ask textarea", "Enter")
     expect(page.locator("#connect")).to_be_visible()
     page.locator("#folder-upload").set_input_files(str(project))
+    page.route("**/repositories/folder", lambda route: route.abort("connectionreset"), times=1)
     page.click("#open-folder")
     expect(page.locator("#modal")).to_be_hidden()
     expect(page.locator("#ask textarea")).to_have_value(question)
     page.press("#ask textarea", "Enter")
     expect(page.locator(".source").first).to_contain_text("main.py")
 
+    # Retain the working folder and the GitHub input on persistent failure.
+    page.click("#switch")
+    repo = page.locator("#connect input[name=url]")
+    repo.fill("github.com/example/test")
+    attempts = []
+
+    def offline(route):
+        attempts.append(route.request.post_data_json)
+        route.abort("connectionreset")
+
+    page.route("**/repositories/inspect", offline)
+    page.click("#connect button.primary")
+    expect(page.locator("#connect .error")).to_contain_text("retry")
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+    assert attempts[0]["repository_url"] == "https://github.com/example/test"
+    expect(repo).to_have_value("github.com/example/test")
+    expect(repo).to_be_enabled()
+    page.keyboard.press("Escape")
+    expect(page.locator(".source").first).to_contain_text("main.py")
     page.set_viewport_size({"width": 390, "height": 844})
     page.emulate_media(reduced_motion="reduce")
     navigate("jobs", "Tasks", "#job-list .blank", mobile=True)

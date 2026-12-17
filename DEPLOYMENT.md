@@ -14,23 +14,17 @@ python -c "import secrets; print(secrets.token_urlsafe(36))"
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-3. Run `docker compose config --quiet` then `docker compose up -d --build`. Inspect `docker compose ps` and `docker compose logs --tail 50`. The gateway handles TLS. The application checks the external origin and accepts forwarded scheme headers only from the gateway.
+3. Run `docker compose -f compose.production.yaml config --quiet` then `docker compose -f compose.production.yaml up -d --build`. Inspect `docker compose -f compose.production.yaml ps` and `docker compose -f compose.production.yaml logs --tail 50`. The gateway handles TLS. The application checks the external origin and accepts forwarded scheme headers only from the gateway.
 4. Open your HTTPS site, sign in as `nexpilot` with WORKSPACE_PASSWORD, and configure keys in Settings. API clients can send the workspace password as a bearer credential over HTTPS. Keep provider keys separate. A provider can bill requests depending on your account.
 5. Confirm unauthenticated requests to the home page and API return 401. The public `/livez` process probe and `/readyz` storage probe return only minimal status. Set monitoring alerts on readiness failures, persistent 5xx responses, disk usage and certificate errors.
 
 ## Private installation on one computer
 
-For local access, set `NEXPILOT_HOST=localhost:8443` in a restricted environment file outside the checkout. Use independent credentials as above. Include both Compose files on every deployment. The second file replaces the public port mappings with one loopback port. The named project keeps the same application and certificate volumes across rebuilds.
+For one trusted computer, use [the Docker quick start](README.md#quick-start-with-docker). The default configuration binds to `127.0.0.1:8000`. It requires no reverse proxy or change to operating system trust. Keep the service on the loopback interface.
 
-```sh
-docker compose -p nexpilot-private --env-file /path/to/private.env -f compose.yaml -f compose.private.yaml config --quiet
-docker compose -p nexpilot-private --env-file /path/to/private.env -f compose.yaml -f compose.private.yaml up -d --build --wait
-docker compose -p nexpilot-private --env-file /path/to/private.env -f compose.yaml -f compose.private.yaml ps
-```
+If you already run the managed profile behind Caddy, use `-f compose.production.yaml` and preserve your original Compose project name and secret file. For an existing managed private installation using `localhost:8443`, continue to include `-f compose.private.yaml` after the production file. Keep the database and certificate volumes private.
 
-Check that only `127.0.0.1:8443` is published. Caddy issues a local certificate. Obtain its public root from `/data/caddy/pki/authorities/local/root.crt` inside the gateway container and verify the fingerprint before trusting it. Trusting the root applies to every certificate that authority issues. Protect its private key in the gateway data volume. Verify `https://localhost:8443/readyz` with that root, then sign in at [the workspace](https://localhost:8443). The containers restart with Docker unless explicitly stopped.
-
-The administrator can optionally set `ADMIN_DEFAULT_PROVIDER` in the deployment environment to a configured provider ID, such as `groq`. With a saved key this starts new administrator tabs in AI mode. Requests in AI mode can send project data to that provider. Switching to local mode persists for the tab. Leave the variable empty to require manual selection. Member accounts always select their own provider.
+The operator can optionally set `ADMIN_DEFAULT_PROVIDER` in the deployment environment to a configured provider ID, such as `groq`. With a saved key this starts new administrator tabs in AI mode. Requests in AI mode can send project data to that provider. Switching to local mode persists for the tab. Leave the variable empty to require manual selection. Member accounts always select their own provider.
 
 ## Provision a user
 

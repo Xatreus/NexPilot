@@ -130,7 +130,8 @@ def test_key_is_never_echoed_or_forwarded_to_arbitrary_urls(monkeypatch):
         assert client.get("/api/v1/history").json() == []
 
 
-def test_model_plans_changes_and_no_silent_cross_provider_retry(monkeypatch):
+def test_model_plans_and_changes_with_fallback_disabled(monkeypatch):
+    monkeypatch.setattr(get_settings(), "ai_fallback_order", "off")
     calls = []
 
     def respond(request):

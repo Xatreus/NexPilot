@@ -6,6 +6,20 @@ from pathlib import Path
 
 import pytest
 
+from app.config import Settings
+
+# A checkout may have real deployment keys in .env or the shell.
+Settings.model_config["env_file"] = None
+for key in ("GROQ", "GEMINI", "ZAI", "CLOUDFLARE", "NVIDIA"):
+    os.environ.pop(key + "_API_KEY", None)
+for key in (
+    "CLOUDFLARE_ACCOUNT_ID",
+    "AI_FALLBACK_ORDER",
+    "ADMIN_DEFAULT_PROVIDER",
+    "WORKSPACE_PASSWORD",
+):
+    os.environ.pop(key, None)
+
 _store = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = "sqlite:///" + (Path(_store.name) / "history.db").as_posix()
 os.environ["ENVIRONMENT"] = "development"

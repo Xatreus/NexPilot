@@ -195,7 +195,7 @@ async def create_plan(request: PlanRequest) -> EngineeringPlan:
     base = deterministic_plan(request, snap)
     if not request.use_model:
         return base
-    result = await complete(
+    result, used = await complete(
         "Plan the task. Include title, summary, assumptions, risks and acceptance_criteria "
         "(arrays of strings for the last three), steps (objects with title, details and "
         "category inspect/design/implement/test/deliver/operate). Include implementation "
@@ -209,11 +209,12 @@ async def create_plan(request: PlanRequest) -> EngineeringPlan:
         },
         EngineeringPlan,
         request.provider,
+        accept=lambda plan: {"implement", "test"} <= {s.category for s in plan.steps},
     )
-    if result and {"implement", "test"} <= {s.category for s in result.steps}:
+    if result:
         return result.model_copy(
             update={
-                "generated_by": request.provider,
+                "generated_by": used,
                 "sources": base.sources,
                 "repository": base.repository,
                 "warning": None,

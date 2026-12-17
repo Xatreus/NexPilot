@@ -46,16 +46,16 @@ def test_optional_ai_selects_only_known_help_and_has_no_repository_context(monke
         side_effect=[
             Selection(topics=["containers"]),
             Selection(topics=["publish"]),
-            None,
+            Selection(topics=["unknown"]),
         ]
     )
-    monkeypatch.setattr(guide, "complete", model)
+    monkeypatch.setattr("app.providers.generate", model)
     with TestClient(create_app(get_settings())) as client:
         question = {"question": "Can you package my app as an image?", "provider": "groq"}
         endpoint = "/api/v1/guide"
         result = client.post(endpoint, json=question).json()
         assert result["answer"] == GUIDE["containers"].answer
-        _, args, _, selected = model.await_args.args
+        selected, _, args, _ = model.await_args.args
         assert selected == "groq"
         assert set(args) == {"question", "previous", "topics"}
         assert (

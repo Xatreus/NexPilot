@@ -4,7 +4,21 @@ Give NexPilot a GitHub repository or a project folder, then describe a change. T
 
 ![NexPilot task composer and project tools](docs/overview.png)
 
-## Quick start
+## Quick start with Docker
+
+Use Docker Desktop or Docker Compose v2.24 or newer. In the repository root, copy `.env.example` to `.env` and edit it in VS Code. Leave keys blank for local tools. For AI mode, fill the keys you have and set the order in [provider settings](#provider-fallback). Never commit `.env`.
+
+```sh
+docker compose up --build
+```
+
+Open [NexPilot on this computer](http://127.0.0.1:8000). The default stack publishes one loopback port, keeps local data in a Docker volume and needs no certificate installation. Use `docker compose up -d --force-recreate` after changing keys. Stop it with `docker compose down`. On a shared device, set a random `WORKSPACE_PASSWORD` of at least 24 characters and sign in as `nexpilot`.
+
+For the Dockerfile alone, run `docker build -t nexpilot .` and `docker run --rm --env-file .env -p 127.0.0.1:8000:8000 -v nexpilot-data:/app/data nexpilot`. Leave the internal port at 8000. The browser and API share the same origin.
+
+**Upgrading a managed installation?** The HTTPS configuration moved to `compose.production.yaml`. Follow the [deployment guide](DEPLOYMENT.md) and keep your original project name and volumes.
+
+## Python setup
 
 Use Python 3.11 or newer. From the checkout, create an environment and install the project.
 
@@ -63,7 +77,13 @@ Go to **Settings**, choose a provider, enter a key and optionally test the conne
 | Cloudflare Workers AI | `cloudflare` | `@cf/google/gemma-4-26b-a4b-it` | [Daily allowance](https://developers.cloudflare.com/workers-ai/platform/pricing/) |
 | OpenRouter | `openrouter` | `openrouter/free` | [Model routing](https://openrouter.ai/openrouter/free) |
 
-Eligibility, usage limits and permitted uses depend on your account and region. Confirm provider terms before production use. AI mode sends your task and selected evidence to the chosen provider. An agent task can make multiple requests with project paths, CI failure details and selected source files. An editor request sends the selected file. A provider failure falls back to local answers and plans. Agent and editor failures stop with an error. NexPilot never sends a failed request to another provider.
+### Provider fallback
+
+The five provider keys in `.env` are `GROQ_API_KEY`, `GEMINI_API_KEY`, `ZAI_API_KEY`, `NVIDIA_API_KEY` and `CLOUDFLARE_API_KEY`. Cloudflare also requires `CLOUDFLARE_ACCOUNT_ID`. Check the linked terms for quotas, availability and billing. An encrypted key saved in Settings takes precedence over an environment key. Only the operator can use environment keys.
+
+The selected provider goes first. By default, `AI_FALLBACK_ORDER=groq,gemini,zai,nvidia,cloudflare` tries the remaining configured providers in that order. OpenRouter is optional. Remove any provider you do not want as a backup or set `AI_FALLBACK_ORDER=off`. The template sets `ADMIN_DEFAULT_PROVIDER=groq`. If that key is missing, the first configured backup is selected. Leave the default blank for manual AI activation.
+
+In AI mode a failure can send the same task, selected files, prior read and edit steps, checks and CI evidence to the next configured provider. A working backup stays active through the job. Connection tests only contact the provider being tested. If every provider fails, questions and plans can still use local processing. Agent and editor requests stop for review. No remote write is replayed.
 
 Use `nexpilot ask "How does CI work?" --model --provider groq` or add `--model --provider gemini` to a plan. The CLI must use the same database and encryption key as the dashboard. API requests use `use_model: true` and the optional `provider` identifier. Model edit requests pass an instruction and a provider.
 
@@ -71,7 +91,7 @@ Copy .env.example to .env for server settings. GITHUB_TOKEN is optional for oper
 
 ## Production deployment
 
-Use the [HTTPS deployment guide](DEPLOYMENT.md) to set up the administrator and issue a separate workspace key for each user. For a [private installation on one computer](DEPLOYMENT.md#private-installation-on-one-computer), include the loopback-only Compose override. The development server is for a single trusted device. Project snapshots and jobs are temporary and require a single server process. Run the target project's actual tests before merging.
+Use the [HTTPS deployment guide](DEPLOYMENT.md) to set up the administrator and issue a separate workspace key for each user. For a [private installation on one computer](DEPLOYMENT.md#private-installation-on-one-computer), use the default loopback stack. The development server is for a single trusted device. Project snapshots and jobs are temporary and require a single server process. Run the target project's actual tests before merging.
 
 ## Isolated checks
 

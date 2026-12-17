@@ -113,32 +113,50 @@ function toast(message) {
   toastTimer = setTimeout(() => $("#toast").textContent = "", 4500);
 }
 async function api(path, data, method = data ? "POST" : "GET") {
-  const controller = new AbortController();
+  const connecting = path === "repositories/folder" || path === "repositories/inspect";
   const reading = method === "GET";
-  const timeout = setTimeout(() => controller.abort(), reading ? 18000 : 100000);
-  try {
-    const response = await fetch("/api/v1/" + path, {
-      method,
-      signal: controller.signal,
-      headers: {"Content-Type": "application/json"},
-      body: data ? JSON.stringify(data) : undefined
-    });
-    if (response.status === 204) return;
-    const result = await response.json().catch(() => null);
-    if (!response.ok) {
-      const detail = result?.detail;
-      throw Error(typeof detail === "string" ? detail : `Workspace request failed (${response.status}).`);
-    }
-    if (result === null) throw Error("Unexpected response from the workspace.");
-    return result;
-  } catch (error) {
-    if (controller.signal.aborted || error instanceof TypeError) {
+  const body = data ? JSON.stringify(data) : undefined;
+  // Only retry snapshot imports. Never replay a task, key change, CI action or publication.
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), reading ? 22000 : connecting ? 45000 : 125000);
+    try {
+      const response = await fetch("/api/v1/" + path, {
+        method, signal: controller.signal, body, cache: "no-store",
+        headers: {"Content-Type": "application/json"}
+      });
+      if (response.status === 204) return;
+      const text = await response.text();
+      let result;
+      try { result = JSON.parse(text); } catch { /* A gateway can send an HTML error page. */ }
+      if (!response.ok) {
+        if (response.status === 413) throw Error("Too much data. Select fewer files and retry.");
+        if (response.status === 401) throw Error("Your workspace sign-in expired. Sign in and retry.");
+        if (typeof result?.detail === "string") throw Error(result.detail);
+        if (connecting && [502,503,504].includes(response.status) && !attempt) {
+          await new Promise(resolve => setTimeout(resolve, 600));
+          continue;
+        }
+        throw Error(`Workspace request failed (${response.status}).`);
+      }
+      if (result == null) throw Error("Unexpected response from the workspace.");
+      return result;
+    } catch (error) {
+      if (!controller.signal.aborted && !(error instanceof TypeError)) throw error;
+      if (connecting) {
+        if (!attempt && !controller.signal.aborted && navigator.onLine !== false) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          continue;
+        }
+        const reason = controller.signal.aborted ? "Import timed out." :
+          `Can't reach NexPilot at ${location.origin}.`;
+        throw Error(`${reason} Check that the server is running and retry. Your selection is still here.`);
+      }
       throw Error(reading ? "Couldn’t reach the workspace. Check the connection and retry." :
         "Connection lost. Check the result before repeating this action.");
+    } finally {
+      clearTimeout(timeout);
     }
-    throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -262,6 +280,8 @@ async function settings(selected = "", message = "") {
   const current = items.find(p => p.id === chosen) || items[0];
   const enabled = state.provider === current.id;
   const stored = current.source !== "none";
+  const backups = items.filter(p => p.id !== current.id && p.fallback_rank && p.source !== "none")
+    .sort((a, b) => a.fallback_rank - b.fallback_rank).map(p => esc(p.name));
   dialog("Settings", `<section class="config">
     <div class="row"><h3>${icon("spark")} AI mode</h3>
       <label class="switcher"><input type="checkbox" id="ai-mode" aria-label="Use AI mode" ${state.useModel?"checked":""}><span></span></label>
@@ -274,6 +294,7 @@ async function settings(selected = "", message = "") {
       <div class="provider-info"><code>${esc(current.model)}</code>
         <small class="${stored?"pass":""}">${current.source==="environment"?"Server key":stored?"Key saved":"No key"}</small></div>
       ${current.needs_account?'<label>Account ID<input name="account" autocomplete="off" maxlength="32" placeholder="32-character account ID"></label>':""}
+      ${backups.length ? `<p class="backup-order">If ${esc(current.name)} fails, the same request and project context go to the next available provider.<br><strong>${backups.join(" → ")}</strong></p>` : ""}
       <label>${stored?"Replace API key":"API key"}<input id="api-key" type="password" autocomplete="new-password" maxlength="1024" spellcheck="false" autocapitalize="none" placeholder="${stored?"Leave blank to keep the current key":"Paste API key"}"></label>
       <small>Keys are encrypted on this server. Test sends a short prompt without repository data.</small>
       <div class="row controls"><button class="btn" value="test" type="submit">Test connection</button>
@@ -759,7 +780,9 @@ document.addEventListener("submit", async e => {
     };
     if (f.id === "connect") {
       const raw = data.get("url").trim();
-      const url = raw.includes("://") ? raw : "https://github.com/" + raw;
+      const url = raw.includes("://") ? raw : /^((www\.)?github\.com)\//i.test(raw) ?
+        "https://" + raw : "https://github.com/" + raw;
+      err.textContent = "Reading the repository and indexing files…";
       await openRepo(url, true, "", null, null, data.has("auth"));
     }
     if (f.id === "task-run") await startTask();

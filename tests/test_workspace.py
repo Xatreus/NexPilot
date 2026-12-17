@@ -37,6 +37,13 @@ def mock_git(monkeypatch):
     calls = []
 
     def respond(request):
+        if request.url.host == "raw.githubusercontent.com":
+            assert "authorization" not in request.headers
+            prefix = f"/example/project/{SHA}/"
+            assert request.url.path.startswith(prefix)
+            path = request.url.path.removeprefix(prefix)
+            calls.append("/contents/" + path)
+            return httpx.Response(200, text=FILES[path])
         path = request.url.path.split("/repos/example/project")[-1]
         calls.append(path)
         if path == "":
@@ -199,7 +206,7 @@ def test_unknown_queries_and_untrusted_evidence(monkeypatch):
     request.question = "Backups"
     request.use_model = True
     result = agent.Grounded(answer="fabrication", citations=[999])
-    monkeypatch.setattr(agent, "complete", AsyncMock(return_value=result))
+    monkeypatch.setattr("app.providers.generate", AsyncMock(return_value=result))
     fallback = asyncio.run(agent.ask(request))
     assert fallback.warning and "fabrication" not in fallback.answer
     assert fallback.sources[0].path == "README.md"

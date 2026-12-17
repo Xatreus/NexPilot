@@ -167,18 +167,19 @@ async def ask(request: AskRequest) -> Answer:
             sources=[],
         )
     if request.use_model:
-        result = await complete(
+        result, used = await complete(
             "Answer only from the supplied excerpts. Return answer (string) and citations "
             "(array of integer source ids supporting the answer). Omit inline reference numbers.",
             {"question": request.question, "sources": evidence(refs)},
             Grounded,
             request.provider,
+            accept=lambda reply: all(1 <= n <= len(refs) for n in reply.citations),
         )
-        if result and all(1 <= n <= len(refs) for n in result.citations):
+        if result:
             return Answer(
                 answer=result.answer,
                 sources=[refs[n - 1] for n in dict.fromkeys(result.citations)],
-                generated_by=request.provider,
+                generated_by=used,
             )
     terms = tokens(request.question)
     summary = []

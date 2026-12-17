@@ -14,13 +14,12 @@ from app.db import Credential, SessionLocal, record_inspection, scoped
 from app.models import SnapshotId
 from app.providers import _cipher
 from app.repository import (
-    MAX_FILE,
     Snapshot,
     SourceError,
     allowed,
-    fetch,
     folder_snapshot,
     read_text,
+    revision_file,
     snapshot,
 )
 
@@ -155,12 +154,12 @@ async def read_path(snap: Snapshot, path: str):
         raise SourceError("This file is unavailable for reading or editing.", 422)
     async with client(github_key() if snap.report.authenticated else None) as http:
         try:
-            data = await fetch(
+            data = await revision_file(
                 http,
-                f"/repos/{snap.report.repository}/contents/{quote(path, safe='/')}",
-                limit=MAX_FILE,
-                headers={"Accept": "application/vnd.github.raw+json"},
-                params={"ref": snap.report.revision},
+                snap.report.repository,
+                snap.report.revision,
+                path,
+                authenticated=snap.report.authenticated,
             )
         except httpx.HTTPError as exc:
             raise SourceError("GitHub could not read the requested file.") from exc

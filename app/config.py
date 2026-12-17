@@ -1,7 +1,7 @@
 """Environment-backed local and managed deployment settings."""
 
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, get_args
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
@@ -20,6 +20,13 @@ class Settings(BaseSettings):
     encryption_key: SecretStr | None = None
     database_url: str = "sqlite:///./data/nexpilot.db"
     github_token: str | None = Field(default=None, repr=False)
+    groq_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    zai_api_key: SecretStr | None = None
+    nvidia_api_key: SecretStr | None = None
+    cloudflare_api_key: SecretStr | None = None
+    cloudflare_account_id: str | None = Field(default=None, repr=False)
+    ai_fallback_order: str = "groq,gemini,zai,nvidia,cloudflare"
     openrouter_api_key: str | None = Field(default=None, repr=False)
     openrouter_model: str = "openrouter/free"
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
@@ -34,8 +41,16 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
+    @property
+    def backups(self):
+        if self.ai_fallback_order.strip().lower() == "off":
+            return ()
+        return tuple(dict.fromkeys(x.strip().lower() for x in self.ai_fallback_order.split(",")))
+
     @model_validator(mode="after")
     def deployment(self):
+        if not set(self.backups) <= set(get_args(ProviderId)):
+            raise ValueError("Set AI_FALLBACK_ORDER to provider IDs in order, or off.")
         if self.encryption_key:
             Fernet(self.encryption_key.get_secret_value())
         if self.workspace_password and len(self.workspace_password.get_secret_value()) < 24:

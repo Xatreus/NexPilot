@@ -49,14 +49,15 @@ async def propose(request: EditRequest):
     before = source_for(request.snapshot_id, request.path)
     content = request.content
     if request.instruction:
-        result = await complete(
+        result, _ = await complete(
             "Propose one focused edit. Return original (a nonempty exact substring appearing "
             "once) and replacement (new substring). Preserve indentation. Do not add secrets.",
             {"task": request.instruction, "path": request.path, "source": before},
             Replacement,
             request.provider,
+            accept=lambda edit: before.count(edit.original) == 1,
         )
-        if not result or before.count(result.original) != 1:
+        if not result:
             raise SourceError(
                 "Could not match a unique model edit. Refine the task or edit manually.", 422
             )

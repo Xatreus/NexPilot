@@ -211,7 +211,7 @@ async def guide(request: GuideQuestion) -> GuideReply:
         raise SourceError("Remove sensitive text. Enter credentials only in Settings.", 422)
     names = [local_topic(request.question, request.previous)]
     if request.provider:
-        result = await complete(
+        result, _ = await complete(
             'Select one or two relevant NexPilot help topics. Return {"topics":["topic_id"]}. '
             "Use other for unrelated questions. Never issue actions.",
             {
@@ -221,8 +221,9 @@ async def guide(request: GuideQuestion) -> GuideReply:
             },
             Selection,
             request.provider,
+            accept=lambda selection: all(name in GUIDE for name in selection.topics),
         )
-        if result and all(name in GUIDE for name in result.topics):
+        if result:
             names = list(dict.fromkeys(result.topics))
     primary = names[0]
     return GuideReply(
