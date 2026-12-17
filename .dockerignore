@@ -1,0 +1,12 @@
+*
+!app/
+!app/*.py
+!app/static/
+!app/static/*
+!requirements.txt
+!README.md
+!pyproject.toml
+!Dockerfile
+**/__pycache__
+**/.env*
+**/*.db

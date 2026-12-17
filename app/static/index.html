@@ -1,9 +1,100 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101525"><title>NexPilot — Engineering Command Center</title><link rel="stylesheet" href="/static/styles.css"></head>
-<body><div class="shell"><aside class="sidebar"><a class="brand" href="/"><span class="brand-mark">N</span><span>NexPilot<small>ENGINEERING INTELLIGENCE</small></span></a><div class="nav-label">WORKSPACE</div><a class="nav active" href="#overview">◈ <span>Command center</span></a><a class="nav" href="#planner">⌘ <span>Engineering planner</span></a><a class="nav" href="#repository">⌁ <span>Repository review</span></a><div class="sidebar-bottom"><div class="status-dot"></div><div><strong>Local-first prototype</strong><small>Human approval by design</small></div></div></aside>
-<main class="main" id="overview"><header class="topbar"><div><span class="eyebrow">ENGINEERING WORKSPACE / V0.1</span><h1>Build with clarity.</h1><p class="subhead">Plan work, understand repositories, and ship with confidence.</p></div><div class="top-status"><span class="pulse"></span> SYSTEM READY</div></header>
-<section class="metrics"><article class="metric"><span>WORKFLOW</span><strong>Plan → Verify</strong><small>Evidence before action</small></article><article class="metric"><span>REPOSITORY ACCESS</span><strong>Read-only</strong><small>No code execution</small></article><article class="metric"><span>MODEL PROVIDER</span><strong id="model-status">Checking…</strong><small>Local fallback available</small></article></section>
-<section class="grid"><article class="panel" id="planner"><div class="panel-head"><div><span class="panel-icon purple">✳</span><div><h2>Engineering planner</h2><p>Turn a task into a reviewable implementation plan.</p></div></div><span class="tag">AI-ASSISTED</span></div><form id="plan-form"><label for="task">WHAT ARE WE BUILDING?</label><textarea id="task" minlength="8" maxlength="4000" required placeholder="e.g. Add authentication to my FastAPI service, including tests…"></textarea><label for="repo-url">REPOSITORY URL <span class="optional">OPTIONAL</span></label><input id="repo-url" type="url" placeholder="https://github.com/owner/repository"><button class="primary" type="submit">Generate engineering plan <span>↗</span></button></form><div id="plan-result" class="result empty">Your plan will appear here, with steps, risks, and acceptance criteria.</div></article>
-<article class="panel" id="repository"><div class="panel-head"><div><span class="panel-icon blue">⌁</span><div><h2>Repository intelligence</h2><p>Inspect delivery fundamentals on a public GitHub repository.</p></div></div><span class="tag">READ-ONLY</span></div><form id="repo-form"><label for="inspect-url">GITHUB REPOSITORY</label><input id="inspect-url" type="url" required placeholder="https://github.com/owner/repository"><button class="secondary" type="submit">Inspect repository <span>↗</span></button></form><div id="repo-result" class="result empty">Checks documentation, tests, CI, dependencies, container setup, and security policy.</div></article></section>
-<section class="panel activity"><div class="panel-head"><div><span class="panel-icon green">↻</span><div><h2>Recent activity</h2><p>Local history of planning and repository-inspection events.</p></div></div><button id="refresh-history" class="quiet">Refresh ↻</button></div><div id="history" class="history"><div class="empty">Loading recent activity…</div></div></section>
-<footer>BUILT FOR DEVELOPERS WHO SHIP · <a href="/docs">API DOCUMENTATION ↗</a><span>Analysis is advisory. You remain in control.</span></footer></main></div><script src="/static/app.js" defer></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050807">
+  <title>NexPilot · Engineering agent</title>
+  <link rel="icon" href="/static/terminal.svg">
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/workspace.css">
+  <link rel="stylesheet" href="/static/nex.css">
+  <script src="/static/app.js" defer></script>
+  <script src="/static/signal.js" defer></script>
+  <script src="/static/workspace.js" defer></script>
+  <script src="/static/nex.js" defer></script>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to workspace</a>
+  <aside id="rail">
+    <a class="brand" href="#overview">Nex<span>Pilot</span></a>
+    <button id="new-task" class="primary" data-action="new" data-icon="plus" aria-keyshortcuts="Alt+N">New task</button>
+    <nav id="nav" aria-label="Workspace">
+      <span>Workspace</span>
+      <a href="#jobs" data-icon="list">Tasks</a>
+      <a href="#ask" data-icon="spark">Ask codebase</a>
+      <a href="#plan" data-icon="layers" aria-label="Engineering planner">Planner</a>
+      <a href="#activity" data-icon="history">Activity</a>
+      <span>Project</span>
+      <button class="nav switch" data-action="connect" id="switch" data-icon="repo">Connect project</button>
+      <a href="#files" data-icon="folder">Files</a>
+      <a href="#changes" data-icon="diff">Editor</a>
+      <a href="#runs" data-icon="flow">CI runs</a>
+    </nav>
+    <div class="foot">
+      <button class="nav" data-action="settings" data-icon="settings">Settings</button>
+      <div class="device"><span data-icon="terminal"></span><div><b id="workspace-name">Workspace</b><small id="version">NexPilot</small></div></div>
+    </div>
+  </aside>
+  <button id="shade" aria-label="Close menu" data-action="menu"></button>
+  <div id="body">
+    <header>
+      <button class="icon" data-action="menu" data-icon="panel" aria-label="Toggle sidebar" aria-controls="rail" aria-expanded="true"></button>
+      <span class="breadcrumb">Workspace <span data-icon="right"></span></span><b id="crumb" aria-live="polite">New task</b>
+      <span class="spacer"></span>
+      <span id="health">Connecting…</span><span class="divider"></span>
+      <button class="docs" data-action="settings" data-icon="settings">Settings</button>
+    </header>
+    <main id="main" tabindex="-1">
+      <p role="status">Opening workspace…</p>
+      <noscript>Enable JavaScript to open your workspace.</noscript>
+    </main>
+  </div>
+  <div id="nex-assistant">
+    <button type="button" id="nex-launcher" aria-haspopup="dialog" aria-expanded="false" aria-controls="nex-chat">
+      <svg class="bot" viewBox="0 0 50 44" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="titanium" x2=".25" y2="1">
+            <stop stop-color="#f2fff8"/><stop offset=".5" stop-color="#afdbc9"/><stop offset="1" stop-color="#4c8475"/>
+          </linearGradient>
+          <linearGradient id="visor" x2=".2" y2="1">
+            <stop stop-color="#284839"/><stop offset=".64" stop-color="#031511"/><stop offset="1" stop-color="#0a2920"/>
+          </linearGradient>
+        </defs>
+        <path d="M25 12V5" stroke="#a9efc7" stroke-width="2.5"/>
+        <circle cx="25" cy="4" r="3" fill="#93ff81"/>
+        <path d="M4 21v8m42-8v8" stroke="#78ff8d" stroke-width="6" stroke-linecap="round"/>
+        <rect x="5" y="10" rx="12" width="40" height="31" fill="url(#titanium)"/>
+        <rect x="8" y="14" rx="9.5" width="34" height="23" fill="url(#visor)" stroke="#447467"/>
+        <path class="bot-eyes" d="M18 22v5m14-5v5" stroke="#81ff91" stroke-width="4.6" stroke-linecap="round"/>
+        <path d="M22 30q3 3 6 0" stroke="#97ffba" stroke-width="1.7" stroke-linecap="round"/>
+      </svg>
+      <span>Ask Nex</span>
+    </button>
+    <section id="nex-chat" role="dialog" aria-labelledby="nex-title" hidden>
+      <div class="nex-top">
+        <span class="nex-light" aria-hidden="true"></span>
+        <div><h2 id="nex-title">Ask Nex</h2><small>NexPilot guide</small></div>
+        <button type="button" class="icon" data-icon="close" aria-label="Close Ask Nex" id="nex-close"></button>
+      </div>
+      <div id="nex-thread" role="log" aria-label="Conversation with Nex" aria-live="polite" tabindex="0">
+        <p class="nex-reply">Hey, I’m Nex! I can help you explore a project, fix bugs and set up CI. What would you like to do?</p>
+        <div id="nex-prompts">
+          <button type="button">What can you do?</button>
+          <button type="button">How do I connect a project?</button>
+          <button type="button">Can you fix failing CI?</button>
+        </div>
+      </div>
+      <form id="nex-form">
+        <div class="nex-input">
+          <input autocomplete="off" aria-label="Ask about NexPilot" maxlength="400" placeholder="Ask about NexPilot…" required>
+          <button aria-label="Send to Nex" class="primary" type="submit" data-icon="up"></button>
+        </div>
+        <small id="nex-note"></small>
+      </form>
+    </section>
+  </div>
+  <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>

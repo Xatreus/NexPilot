@@ -1,0 +1,146 @@
+#body main:not(.home) {padding-bottom: 108px}
+#nex-assistant {
+  position: fixed;
+  right: max(26px,env(safe-area-inset-right));
+  bottom: max(24px,env(safe-area-inset-bottom));
+  z-index: 8;
+}
+#nex-launcher {
+  display: flex;
+  gap: 9px;
+  height: 52px;
+  padding: 0 19px 0 11px;
+  color: #cdffdc;
+  background: linear-gradient(115deg,#1c4331,#0e2119 86%);
+  border: 1px solid #4aac70;
+  border-radius: 28px;
+  font-size: 14px;
+  font-weight: 630;
+  letter-spacing: -.025em;
+  box-shadow: 0 9px 32px #01080573,0 0 28px #53ff9414,inset 0 1px #abffcd24;
+  transition: transform .3s var(--curve),border-color .2s,box-shadow .3s;
+}
+#nex-launcher .bot {
+  width: 36px; height: 34px;
+  animation: nod 4.8s ease-in-out infinite;
+  filter: drop-shadow(0 2px 4px #41ff9d30)
+}
+@keyframes nod {
+  0%,60%,100% {transform: translateY(0)}
+  68%,80% {transform: translateY(-3px) rotate(7deg)}
+  74% {transform: translateY(-1px) rotate(-3deg)}
+}
+#nex-launcher:hover {
+  transform: translateY(-4px);
+  border-color: #87ffad;
+  box-shadow: 0 8px 35px #3ded843b, inset 0 1px #ddffec44;
+}
+#nex-launcher:hover .bot {animation: nod 1.5s infinite}
+#nex-launcher[aria-expanded=true] {display: none}
+#nex-chat {
+  width: min(376px,calc(100vw - 42px));
+  height: min(478px,calc(100dvh - 104px));
+  display: flex;
+  flex-direction: column;
+  background: #0e1612;
+  border: 1px solid #355a45;
+  border-radius: 23px;
+  overflow: hidden;
+  box-shadow: 0 24px 95px #000b,0 0 30px #6aff9510,inset 0 1px #dbffde14;
+  animation: nex-in .22s var(--curve);
+  transform-origin: bottom right;
+  font-size: 14px;
+}
+@keyframes nex-in {from {opacity: 0;transform: translateY(9px) scale(.96)}}
+.nex-top {
+  background: linear-gradient(103deg,#1b3c2b,#121f18 80%);
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid #2d4637;
+  padding: 15px 17px;
+  gap: 12px;
+}
+.nex-top h2 {font-size: 17px;letter-spacing: -.03em}
+.nex-top small {color: #acccb9;font-size: 12px}
+.bot-eyes {transform-origin: 25px 25px; animation: bot-blink 6s infinite; filter: drop-shadow(0 0 3px #61ff99)}
+@keyframes bot-blink {0%,62%,66%,100% {transform: scaleY(1)} 64% {transform: scaleY(.1)}}
+.nex-light {width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 16px #65ff86aa}
+#nex-close {margin-left: auto;color: #b7d4c2}
+#nex-close:hover {background: #91ffc018; color: #fff}
+#nex-thread {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px 17px;
+  scrollbar-width: thin;
+  scrollbar-color: #35583e transparent;
+}
+#nex-thread:focus-visible {outline-offset: -3px}
+#nex-thread p {
+  width: fit-content;
+  max-width: 94%;
+  padding: 12px 15px;
+  font-size: 14px;
+  line-height: 1.53;
+  overflow-wrap: anywhere;
+  animation: enter .23s ease-out
+}
+.nex-reply {
+  white-space: pre-line;
+  border-radius: 4px 17px 17px;
+  background: #1a2921;
+  color: #e0f2e5;
+}
+#nex-thread .nex-question {
+  margin: 17px 0 14px auto;
+  border-radius: 17px 4px 17px 17px;
+  background: #7cf4a8;
+  color: #062916;
+  font-weight: 520;
+}
+#nex-prompts {display: grid;justify-items: start;gap: 7px;margin-top: 17px}
+#nex-prompts button,.nex-jump {
+  font-size: 13px;
+  color: #95f6b6;
+  padding: 8px 12px;
+  border: 1px solid #345340;
+  border-radius: 17px;
+  transition: background .2s, border-color .2s, transform .28s var(--curve)
+}
+#nex-prompts button:hover,.nex-jump:hover {
+  transform: translateX(3px);
+  background: #213d2d;
+  border-color: #6cb885
+}
+.nex-jump {margin-top: 10px;gap: 7px;font-weight: 570;border-radius: 11px}
+.nex-jump .i {width: 15px}
+#nex-form {margin: 0;padding: 12px 15px 13px;border-top: 1px solid #23342a}
+.nex-input {
+  display: flex;
+  align-items: center;
+  border: 1px solid #334f3d;
+  border-radius: 14px;
+  background: #090f0c;
+  padding: 6px;
+}
+.nex-input:focus-within {border-color: #60d994;box-shadow: 0 0 0 3px #60d9940d}
+.nex-input input {font-size: 14px;background: transparent;border: 0;outline: none;box-shadow: none;padding: 6px 9px}
+.nex-input .primary {flex: none; border-radius: 10px; width: 35px; height: 35px; padding: 0}
+#nex-note {display: block;font-size: 11px;line-height: 1.35;margin-top: 8px;text-align: center;color: #a0b2a6}
+@media(max-width:680px) {
+  #nex-assistant {right: 14px;bottom: max(14px,env(safe-area-inset-bottom))}
+  #nex-launcher {height: 46px;font-size: 13px;padding: 0 15px 0 8px;gap: 6px}
+  #nex-chat {width: min(376px,calc(100vw - 28px));height: min(480px,calc(100dvh - 38px))}
+  .nex-top {padding: 10px 14px}
+  .nex-input input {font-size: 16px}
+  #toast:not(:empty) {bottom: 78px;max-width: 90vw;width: max-content}
+}
+@media(max-height:650px) {
+  #nex-chat {height: calc(100dvh - 42px)}
+  #nex-form {padding-block: 6px}
+  #nex-note {margin-top: 5px}
+  .nex-top {padding-block: 6px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #nex-launcher:hover,.nex-jump:hover,#nex-prompts button:hover {transform: none}
+}
