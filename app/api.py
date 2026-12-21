@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.agent import ask, source_for
 from app.changes import propose
 from app.config import get_settings
+from app.conversations import Forget
 from app.db import clear_history, owner, recent_inspections, record_inspection
 from app.guide import GuideQuestion, GuideReply, guide
 from app.models import (
@@ -33,7 +34,7 @@ from app.providers import (
     remove_key,
     save_key,
 )
-from app.repository import github_snapshot, snapshot
+from app.repository import clear_chats, github_snapshot, snapshot
 from app.services import create_plan
 
 router = APIRouter(prefix="/api/v1")
@@ -87,6 +88,11 @@ def source(key: SnapshotId, path: str) -> dict[str, str]:
     return {"content": source_for(key, path)}
 
 
+@router.post("/repositories/{key}/forget", status_code=204)
+def forget_questions(key: SnapshotId, request: Forget):
+    snapshot(key).chats.forget(request.conversation_id)
+
+
 @router.post("/ask")
 async def question(request: AskRequest) -> Answer:
     result = await ask(request)
@@ -112,6 +118,7 @@ def inspection_history(limit: Annotated[int, Query(ge=1, le=100)] = 10) -> list[
 @router.delete("/history", status_code=204)
 def forget():
     clear_history()
+    clear_chats()
 
 
 @router.get("/settings/providers")

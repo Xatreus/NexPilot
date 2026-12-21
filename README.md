@@ -161,3 +161,11 @@ python tests/browser_smoke.py
 ```
 
 For operating limits, data handling and remaining gaps, see [Architecture](ARCHITECTURE.md), [Security](SECURITY.md) and [Roadmap](ROADMAP.md).
+
+## Follow-up questions
+
+**Ask codebase** keeps up to four successful exchanges for the same workspace, snapshot and local or AI mode. The application supplies the same recent context to each configured AI attempt, including backups. Earlier answers help interpret a question. Current sources remain authoritative. The snapshot itself expires after 30 minutes. Clearing Activity clears the workspace’s chat memory too. Agent jobs keep their existing task, selected sources, step history and validation feedback across retries.
+
+The web interface enables follow-ups automatically. Choose **New chat** to forget the current conversation. For `POST /api/v1/ask`, add `"remember": true` to start and send the returned `conversation_id` with later questions. Omit both fields for an independent request. To forget, POST `{"conversation_id":"<id>"}` to `/api/v1/repositories/{snapshot_id}/forget`. A missing, expired, out-of-scope or concurrently modified chat returns 409. Start fresh without the ID.
+
+History is kept in server memory, capped at 4,000 characters total with up to 600 per question and 900 per answer. It expires after 30 minutes of inactivity and can be evicted earlier under load. Restarting the process clears it. Use one worker or sticky sessions when using follow-ups. Any selected AI provider may receive prior questions and answers. Only enable providers approved for this data.

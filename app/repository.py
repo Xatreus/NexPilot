@@ -7,7 +7,7 @@ import re
 import time
 import uuid
 from collections import Counter, OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from threading import RLock
@@ -16,6 +16,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from app.config import get_settings
+from app.conversations import Conversations
 from app.db import owner as workspace
 from app.models import RepositoryFinding, RepositoryReport, WorkflowRun
 
@@ -271,10 +272,20 @@ class Snapshot:
     paths: set[str]
     modes: dict[str, str]
     blocked: set[str]
+    chats: Conversations = field(
+        default_factory=lambda: Conversations(capacity=16), repr=False, compare=False
+    )
 
 
 _lock = RLock()
 _cache: OrderedDict[str, tuple[float, Snapshot]] = OrderedDict()
+
+
+def clear_chats():
+    with _lock:
+        for _, snap in _cache.values():
+            if snap.workspace == workspace.get():
+                snap.chats.clear()
 
 
 def purge_snapshots():
