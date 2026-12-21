@@ -213,3 +213,48 @@ def test_all_unavailable_falls_back_locally_without_repeating(monkeypatch, keys)
         response = c.post(API + "plans", json=payload).json()
         assert response["generated_by"] == "deterministic" and response["warning"]
         assert calls == ["gemini", "groq", "zai", "nvidia", "cloudflare"]
+
+
+def test_conversation_survives_switch_and_rejects_cross_snapshot(monkeypatch, keys):
+    seen = []
+
+    def respond(name, data):
+        seen.append((name, data))
+        if name == "groq":
+            return reply({"answer": "Discard this", "citations": [999]})
+        return reply({"answer": "Use pytest", "citations": [1]})
+
+    install_transport(monkeypatch, keys, respond)
+    with TestClient(create_app(get_settings())) as client:
+
+        def project():
+            return client.post(
+                API + "repositories/folder",
+                json={"name": "app", "files": {"README.md": "Use pytest."}},
+            ).json()["snapshot_id"]
+
+        first = project()
+        body = dict(
+            snapshot_id=first,
+            provider="zai",
+            use_model=True,
+            question="How to run pytest?",
+            remember=True,
+        )
+        chat = client.post(API + "ask", json=body).json()["conversation_id"]
+        body.update(conversation_id=chat, provider="groq", question="How do I use it?")
+        second = client.post(API + "ask", json=body).json()
+        assert second["conversation_id"] == chat
+        assert seen[-1][1] == seen[-2][1]
+        assert seen[-1][1]["history"] == [
+            {"question": "How to run pytest?", "answer": "Use pytest"}
+        ]
+        for changed in [{"snapshot_id": project()}, {"use_model": False}]:
+            assert client.post(API + "ask", json=body | changed).status_code == 409
+        assert (
+            client.post(
+                API + f"repositories/{first}/forget", json={"conversation_id": chat}
+            ).status_code
+            == 204
+        )
+        assert client.post(API + "ask", json=body).status_code == 409

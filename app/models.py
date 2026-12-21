@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, model_validator
 
+from app.conversations import ConversationId
+
 VERSION = "1.0.1"
 ProviderId = Literal["gemini", "groq", "zai", "nvidia", "cloudflare", "openrouter"]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
@@ -111,6 +113,8 @@ class RepositoryReport(BaseModel):
 
 
 class AskRequest(BaseModel):
+    remember: bool = False
+    conversation_id: ConversationId | None = None
     model_config = ConfigDict(str_strip_whitespace=True)
     snapshot_id: SnapshotId
     question: str = Field(min_length=3, max_length=1000)
@@ -119,6 +123,7 @@ class AskRequest(BaseModel):
 
 
 class Answer(BaseModel):
+    conversation_id: ConversationId | None = None
     answer: str
     sources: list[Citation]
     generated_by: Literal["local"] | ProviderId = "local"

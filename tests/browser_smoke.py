@@ -99,6 +99,17 @@ def check_workspace(page, origin, project):
     page.press("#ask textarea", "Enter")
     expect(page.locator(".source").first).to_contain_text("main.py")
 
+    page.fill("#ask textarea", "Where is it?")
+    with page.expect_response("**/api/v1/ask") as follow:
+        page.press("#ask textarea", "Enter")
+    assert follow.value.request.post_data_json["conversation_id"]
+    expect(page.locator(".source").first).to_contain_text("main.py")
+    page.get_by_role("button", name="New chat", exact=True).click()
+    expect(page.locator("#ask textarea")).to_have_value("")
+    page.fill("#ask textarea", question)
+    page.press("#ask textarea", "Enter")
+    expect(page.locator(".source").first).to_be_visible()
+
     # Retain the working folder and the GitHub input on persistent failure.
     page.click("#switch")
     repo = page.locator("#connect input[name=url]")

@@ -54,6 +54,7 @@ const state = {
   provider: "",
   question: "",
   task: "",
+  chat: null,
   context: "",
   answer: null,
   plan: null,
@@ -386,6 +387,7 @@ async function openRepo(url = "", index = true, id = "", report = null, folder =
     path: r.indexed_files[0] || "",
     plan: null,
     answer: null,
+    chat: null,
     proposal: null,
     draft: null,
     original: null,
@@ -468,6 +470,8 @@ function answers() {
     "Write your question, then connect a project to get an answer with file and line references.";
   return title("Ask codebase", description, btn("connect", r ? "Switch project" : "Connect project", "repo")) +
     composer() +
+    (r ? '<div class="row"><small>Follow-ups use up to four recent answers in this mode. AI providers can receive this history.</small>' +
+      (state.chat ? btn("new-chat", "New chat", "", "text") : "") + '</div>' : "") +
     (a ? `<section class="card result"><div class="row"><h2>${icon("spark")}${a.generated_by==="local"?"Source matches":"AI mode"}</h2>${btn("copy","Copy","copy","text")}</div>
       ${warn(a.warning)}<p class="prose">${esc(a.answer)}</p>${refs(a.sources)}
       ${btn("from-answer","Use in a plan","list")}</section>` :
@@ -617,6 +621,11 @@ async function handle(action, value, el) {
       return connect();
     case "reopen-plan":
       return startPlan(value);
+    case "new-chat":
+      if (state.chat) await api("repositories/" + state.repo.snapshot_id + "/forget", {conversation_id: state.chat.id});
+      state.chat = state.answer = null;
+      state.question = "";
+      return go("ask");
     case "reopen-question":
       state.question = value;
       state.answer = null;
@@ -688,6 +697,7 @@ async function handle(action, value, el) {
       );
     case "confirm-clear":
       await api("history", null, "DELETE");
+      state.chat = state.answer = null;
       tabStore.removeItem("checklist");
       modal.close();
       return historyPage();
@@ -812,10 +822,13 @@ document.addEventListener("submit", async e => {
       if (!r) return connect();
       const answer = await api("ask", {
         ...payload,
-        question: data.get("question")
+        question: data.get("question"),
+        remember: true,
+        conversation_id: state.chat?.ai === payload.use_model ? state.chat.id : null
       });
       if (f.isConnected) {
         state.answer = answer;
+        state.chat = answer.conversation_id ? {id: answer.conversation_id, ai: payload.use_model} : null;
         go("ask");
       }
     }
