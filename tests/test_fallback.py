@@ -8,6 +8,7 @@ import time
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app.config import Settings, get_settings
 from app.main import create_app
@@ -61,6 +62,28 @@ def install_transport(monkeypatch, keys, respond):
 
 def reply(data):
     return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(data)}}]})
+
+
+def test_key_cooldown_preserves_request_and_recovers(monkeypatch, keys):
+    calls = []
+    payload = {"question": "What is in the README?"}
+
+    def respond(name, data):
+        assert data == payload
+        calls.append(name)
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"Retry-After": "120"})
+        return reply({"status": "ok"})
+
+    install_transport(monkeypatch, keys, respond)
+    for _ in range(2):
+        asyncio.run(ProviderRoute("groq").run("Context", payload, Verification))
+    assert calls == ["groq", "gemini", "gemini"]
+    # An updated credential must not inherit a previous credential's cooldown.
+    keys["groq"] = secrets.token_urlsafe(32)
+    monkeypatch.setattr(get_settings(), "groq_api_key", SecretStr(keys["groq"]))
+    asyncio.run(ProviderRoute("groq").run("Context", payload, Verification))
+    assert calls[-1] == "groq"
 
 
 def test_job_survives_four_provider_failures_and_keeps_context(monkeypatch, keys):

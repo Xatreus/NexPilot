@@ -4,6 +4,15 @@ Give NexPilot a GitHub repository or a project folder, then describe a change. T
 
 ![NexPilot task composer and project tools](docs/overview.png)
 
+## What you can do
+
+1. **Connect a project.** Import selected text files from a folder or open a GitHub repository. Configure private access in Settings.
+2. **Ask about the code.** Ask codebase cites files and lines. Follow up in the same conversation when models switch. Ask Nex explains the interface without reading project files.
+3. **Plan and review a change.** Describe your constraints. Inspect the steps, risks and acceptance criteria, then review the proposed diff and static checks. Run the full test suite in your project or CI.
+4. **Deliver with approval.** Download a patch, approve folder writes in a supported browser or open a draft PR. Follow workflow links from CI runs and turn a failed job into a repair task.
+
+Built-in tools cover source search, planning, syntax checks and standard CI and Docker generation. Custom AI tasks need a provider key. If models fail, planning falls back to local rules and shows a warning. The interactive planner gives model attempts a shared 36-second budget. Provider rate limits can temporarily pause requests for the affected key.
+
 ## Quick start with Docker
 
 Use Docker Desktop or Docker Compose v2.24 or newer. In the repository root, copy `.env.example` to `.env` and edit it in VS Code. Leave keys blank for local tools. For AI mode, fill the keys you have and set the order in [provider settings](#provider-fallback). Never commit `.env`.
@@ -70,10 +79,10 @@ Go to **Settings**, choose a provider, enter a key and optionally test the conne
 
 | Provider | CLI identifier | Model | Provider terms |
 | --- | --- | --- | --- |
-| Google Gemini | `gemini` | `gemini-4-hydrogen` | [Pricing and eligibility](https://ai.google.dev/gemini-api/docs/pricing) |
+| Google Gemini | `gemini` | `gemini-3.5-flash-lite` | [Pricing and eligibility](https://ai.google.dev/gemini-api/docs/pricing) |
 | Groq | `groq` | `openai/gpt-oss-120b` | [Plan limits](https://console.groq.com/docs/rate-limits) |
-| Z.ai | `zai` | `glm-4.7-flash` | [API pricing](https://docs.z.ai/guides/overview/pricing) |
-| NVIDIA | `nvidia` | `meta/llama-3.3-70b-instruct` | [Endpoint terms](https://build.nvidia.com/meta/llama-3_3-70b-instruct) |
+| Z.ai | `zai` | `glm-4.5-flash` | [API pricing](https://docs.z.ai/guides/overview/pricing) |
+| NVIDIA | `nvidia` | `poolside/laguna-xs-2.1` | [NVIDIA model catalog](https://build.nvidia.com/) |
 | Cloudflare Workers AI | `cloudflare` | `@cf/google/gemma-4-26b-a4b-it` | [Daily allowance](https://developers.cloudflare.com/workers-ai/platform/pricing/) |
 | OpenRouter | `openrouter` | `openrouter/free` | [Model routing](https://openrouter.ai/openrouter/free) |
 

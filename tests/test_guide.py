@@ -18,6 +18,16 @@ from app.main import create_app
         ("What can you do?", "capabilities"),
         ("How do I connect a project?", "project"),
         ("Can you fix failing CI?", "ci_failures"),
+        ("What went wrong with my last workflow? Where are the logs?", "ci_runs"),
+        ("Where is CI history?", "ci_runs"),
+        ("Can I change the units for build duration?", "ci_runs"),
+        ("The pipeline keeps failing, can I cancel it?", "ci_failures"),
+        ("Where can I ask about files in a nested directory?", "source"),
+        ("How long can my question be?", "question_length"),
+        ("What's the character limit for a message?", "question_length"),
+        ("How can I upgrade the Python version?", "runtime"),
+        ("Does git push fetch updates?", "git_sync"),
+        ("This isn't working, I need help!", "troubleshoot"),
         ("Where do I paste my API key?", "ai"),
         ("Do you work with private GitHub repositories?", "private"),
         ("Can I generate CI without an API key?", "local"),
@@ -39,6 +49,15 @@ def test_local_guidance(question, topic, monkeypatch):
     assert reply.answer == GUIDE[topic].answer
     assert reply.destination == GUIDE[topic].destination
     model.assert_not_called()
+
+
+def test_private_repo_and_keyless_mode_are_separate_requirements():
+    reply = asyncio.run(
+        guide.guide(GuideQuestion(question="Can I edit a private repo without an AI key?"))
+    )
+    assert reply.destination == "settings"
+    assert GUIDE["private"].answer in reply.answer
+    assert GUIDE["local"].answer in reply.answer
 
 
 def test_optional_ai_selects_only_known_help_and_has_no_repository_context(monkeypatch):

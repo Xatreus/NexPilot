@@ -1,9 +1,11 @@
 """Fixed provider destinations, write-only credentials and bounded model transport."""
 
 import asyncio
+import hashlib
 import json
 import os
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
@@ -31,13 +33,11 @@ PROVIDERS: dict[str, Provider] = {
     "gemini": Provider(
         "Google Gemini",
         "https://generativelanguage.googleapis.com/v1beta/openai",
-        "gemini-4-hydrogen",
+        "gemini-3.5-flash-lite",
     ),
     "groq": Provider("Groq", "https://api.groq.com/openai/v1", "openai/gpt-oss-120b"),
-    "zai": Provider("Z.ai", "https://api.z.ai/api/paas/v4", "glm-4.7-flash"),
-    "nvidia": Provider(
-        "NVIDIA", "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct"
-    ),
+    "zai": Provider("Z.ai", "https://api.z.ai/api/paas/v4", "glm-4.5-flash"),
+    "nvidia": Provider("NVIDIA", "https://integrate.api.nvidia.com/v1", "poolside/laguna-xs-2.1"),
     "cloudflare": Provider(
         "Cloudflare Workers AI",
         "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1",
@@ -67,6 +67,16 @@ class Verification(BaseModel):
 
 
 _key_lock = Lock()
+_cooldown_lock = Lock()
+_cooldowns: dict[tuple[str, bytes], float] = {}
+
+
+def _cool_down(identity: tuple[str, bytes], seconds: int) -> None:
+    now = time.monotonic()
+    with _cooldown_lock:
+        for expired in [k for k, end in _cooldowns.items() if end <= now]:
+            del _cooldowns[expired]
+        _cooldowns[identity] = max(_cooldowns.get(identity, 0), now + seconds)
 
 
 def _cipher(create=False):
@@ -240,6 +250,11 @@ async def generate(
     else:
         spec, details = _credential(name)
     key = details.api_key.get_secret_value()
+    identity = (name, hashlib.sha256(key.encode()).digest())
+    if candidate is None:
+        with _cooldown_lock:
+            if _cooldowns.get(identity, 0) > time.monotonic():
+                raise SourceError("Provider is temporarily unavailable. Retry later.", 429)
     url = spec.url.replace("{account}", details.account_id or "").rstrip("/") + "/chat/completions"
     payload = {
         "model": spec.model,
@@ -278,7 +293,12 @@ async def generate(
             if res.status_code in {401, 403}:
                 raise SourceError("Provider rejected the key or model access.", 422)
             if res.status_code == 429:
+                raw_delay = res.headers.get("Retry-After", "")
+                delay = int(raw_delay) if re.fullmatch(r"[0-9]{1,8}", raw_delay) else 60
+                _cool_down(identity, max(1, min(delay, 3600)))
                 raise SourceError("Provider rate limit reached. Retry later.", 429)
+            if res.status_code >= 500:
+                _cool_down(identity, 15)
             if res.status_code != 400:
                 res.raise_for_status()
             raw = bytearray()
@@ -304,6 +324,7 @@ async def generate(
                 raise BlockedInput("The model response contained potentially sensitive text.", 422)
             return result
     except (TimeoutError, httpx.TimeoutException) as exc:
+        _cool_down(identity, 30)
         raise SourceError("Model request timed out.", 504) from exc
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
         raise SourceError("The provider did not return a usable response.") from exc
@@ -325,7 +346,9 @@ class ProviderRoute:
     async def run(self, instructions, data, schema, *, accept=None, events=None):
         # Keep exactly the same evidence and feedback across retries. Only the
         # model's transport settings, schema hints and credential are provider-specific.
-        deadline = asyncio.get_running_loop().time() + 80
+        # Interactive planning has a local fallback. Don't spend the full multi-step
+        # agent budget waiting on successive unavailable providers.
+        deadline = asyncio.get_running_loop().time() + (36 if schema is EngineeringPlan else 80)
         while True:
             remaining = len(self.order) - self.position
             budget = (deadline - asyncio.get_running_loop().time()) / remaining
