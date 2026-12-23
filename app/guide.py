@@ -9,10 +9,12 @@ from app.models import ProviderId
 from app.providers import complete
 from app.repository import SECRET, SourceError
 
+MAX_QUESTION = 400
+
 
 class GuideQuestion(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    question: str = Field(min_length=1, max_length=400)
+    question: str = Field(min_length=1, max_length=MAX_QUESTION)
     previous: str | None = Field(default=None, max_length=32)
     provider: ProviderId | None = None
 
@@ -36,6 +38,39 @@ class GuideReply(BaseModel):
 
 # Keep claims and navigation under application control, including in AI mode.
 GUIDE = {
+    "question_length": Topic(
+        r"max(?:imum)? (?:question|message) length",
+        f"Ask Nex accepts up to {MAX_QUESTION} characters per question. Split longer requests "
+        "into smaller questions. Use Ask codebase for questions about project files.",
+        "ask",
+    ),
+    "git_sync": Topic(
+        r"git (?:pull|push|fetch)\b",
+        "Git pull brings remote changes into your current branch. Git push publishes local "
+        "commits to a remote. Which direction do you want? Ask Nex can’t run Git commands. "
+        "For a reviewed change in NexPilot, open the task diff in Tasks.",
+        "jobs",
+    ),
+    "ci_runs": Topic(
+        r"(?:ci|pipeline|workflow|build|actions?) (?:runs?|history|logs?|status|duration|times?)",
+        "Open CI runs for your GitHub project. Click the run name and number to open "
+        "GitHub Actions, then select a job for its logs and timing. NexPilot shows the "
+        "start time and status, with no duration unit switch. Folder imports have no run history.",
+        "runs",
+    ),
+    "runtime": Topic(
+        r"(?:python|node(?:js)?|language|runtime|jdk|java) versions?",
+        "Use Ask codebase to locate the runtime version in your manifests, CI workflow and "
+        "Dockerfile. In New task, specify the target version and ask for a coordinated update. "
+        "Review the diff and run your tests with the new runtime.",
+        "ask",
+    ),
+    "troubleshoot": Topic(
+        r"not working|doesn.t work|something.{0,12}(?:wrong|not right|broken)|need help",
+        "What were you trying to do, on which screen, and what happened instead? "
+        "For a failed task, check Tasks and share the error without credentials or private code.",
+        "jobs",
+    ),
     "private": Topic(
         r"private|github (?:account|token|permissions?)|access token",
         "For private projects, connect GitHub in Settings with a token scoped to your repo. "
@@ -52,24 +87,25 @@ GUIDE = {
     ),
     "deployment": Topic(
         r"deploy\w*|production|infrastructure|kubernetes|k8s|aws|terraform|rollback|provision\w*",
-        "I can prepare deployment files, review a workflow and plan a rollback. I can’t "
-        "provision infrastructure or deploy directly. Check your workflows before approving "
-        "a push or retry because they may deploy automatically.",
-        "plan",
+        "Ask Nex can’t change files, push code or deploy to production. For a feature or "
+        "deployment config, connect your project, enable AI in Settings and use New task. "
+        "Review the diff before approving a draft PR. Check workflows for automatic deployment.",
+        "overview",
     ),
     "pull_requests": Topic(
         r"pull requests?|prs?|push\w*|branches|branch|merge\w*|commit\w*|publish\w*",
-        "Review a GitHub task’s diff and choose Review and open PR. With write access I can "
-        "create a branch and open a draft pull request. You control the merge. Refresh CI "
-        "on the task to see checks for that commit.",
+        "In Tasks, review the GitHub task’s diff and choose Review and open PR. This needs "
+        "write access and opens a draft pull request. NexPilot won’t auto-merge it. Use "
+        "Refresh CI on the task for check status and open the PR on GitHub for failing logs.",
         "jobs",
     ),
     "ci_failures": Topic(
         r"(?:failed|failing|broken|fix|debug) (?:my |the )?(?:ci|build|workflow|pipeline)|"
         r"(?:ci|workflow|pipeline|build) (?:is )?fail\w*|rerun\w*|retr(?:y|ies)",
-        "Open CI runs for a GitHub project and pick a failed run. Fix with agent puts the "
-        "failed steps into a task you can edit. You can also approve a retry with Actions "
-        "write access. A retry may repeat deployment steps.",
+        "Open CI runs and follow the run link to GitHub Actions for job logs. Which step "
+        "failed and what error did it show? Let a running job finish if you need diagnostics. "
+        "To cancel a workflow, use GitHub Actions. For a failed run, Fix with agent "
+        "starts a task draft. Check for deployment steps before retrying.",
         "runs",
     ),
     "containers": Topic(
@@ -145,9 +181,9 @@ GUIDE = {
     ),
     "source": Topic(
         r"explain\w*|codebase|source|understand\w*|citations?|ask code|search|read (?:my )?code",
-        "Use Ask codebase to ask about your project. Try “Where does the app start?” "
-        "I’ll point to the indexed files and lines that support the answer. You can open "
-        "those references to check the code.",
+        "Ask Nex can’t inspect files. Connect the project and use Ask codebase. Include "
+        "the relative path, including any subfolders, and what you want to know. Check "
+        "that the file is indexed and open the cited lines to verify the answer.",
         "ask",
     ),
     "planner": Topic(
@@ -172,9 +208,9 @@ GUIDE = {
     ),
     "project": Topic(
         r"start\w*|begin|connect\w*|projects?|repo\w*|github|folders?|upload\w*|import\w*|files?",
-        "Choose Connect project. Enter a GitHub URL or owner/repository, or pick a folder "
-        "and review the selected files before upload. Then describe a change or try one "
-        "of the built-in tasks.",
+        "Choose Connect project. Enter owner/repository or an HTTPS GitHub repository URL. "
+        "A trailing slash is fine. Convert an SSH address to owner/repository first. "
+        "For a folder, review the selected files before uploading.",
         "connect",
     ),
     "overview": Topic(
@@ -193,13 +229,40 @@ GUIDE = {
 }
 
 
+NO_KEY = re.compile(
+    r"\b(?:without (?:providing |setting |using )?(?:an? )?(?:(?:ai|api) )?keys?"
+    r"|no (?:ai |api )?keys?|local mode)\b",
+    re.I,
+)
+
+
 def local_topic(question: str, previous: str | None) -> str:
     if previous in GUIDE and re.fullmatch(
         r"(?:how|how so|show me|how do i do that|tell me more|where)[?.! ]*", question, re.I
     ):
         return previous
-    if re.search(r"\b(?:without (?:an? )?(?:api )?key|local mode)\b", question, re.I):
+    if NO_KEY.search(question):
         return "local"
+
+    # Match the user's intent before falling back to broad nouns such as "project" or "CI".
+    def mentions(pattern: str) -> bool:
+        return bool(re.search(r"\b(?:" + pattern + r")\b", question, re.I))
+
+    if mentions(r"ask nex|questions?|messages?") and mentions(
+        r"characters?|length|how long|max(?:imum)?|how many words"
+    ):
+        return "question_length"
+    if mentions(r"ci|pipelines?|builds?|workflows?|github actions") and not mentions(
+        GUIDE["pull_requests"].pattern + "|" + GUIDE["deployment"].pattern
+    ):
+        if mentions(r"fail\w*|errors?|broken|retry|cancel\w*|debug\w*|red"):
+            return "ci_failures"
+        if mentions(r"logs?|history|status|duration|timings?|time|seconds?|minutes?|runs?"):
+            return "ci_runs"
+    if mentions(r"files?|folders?|paths?|directories|directory") and mentions(
+        r"ask|questions?|look up|locate|find|explain|understand|read|where is"
+    ):
+        return "source"
     for name, topic in GUIDE.items():
         if re.search(r"\b(?:" + topic.pattern + r")\b", question, re.I):
             return name
@@ -210,6 +273,8 @@ async def guide(request: GuideQuestion) -> GuideReply:
     if SECRET.search(request.question):
         raise SourceError("Remove sensitive text. Enter credentials only in Settings.", 422)
     names = [local_topic(request.question, request.previous)]
+    if names == ["local"] and re.search(r"\bprivate\b", request.question, re.I):
+        names.insert(0, "private")
     if request.provider:
         result, _ = await complete(
             'Select one or two relevant NexPilot help topics. Return {"topics":["topic_id"]}. '
